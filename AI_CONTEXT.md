@@ -1,302 +1,302 @@
-# Sail Drone (Dron à Voile) — Complete Project Context
+# Voilier autonome MEA — Contexte complet du projet
 
-> **Purpose of this file:** give any AI (or new developer) instant, complete context about this project. It is self-contained: hardware, firmware architecture, every design decision, every problem encountered and its solution, the ground-station software, build/flash procedures, and open work. If you are an AI assistant picking this project up, read this top to bottom first.
-
----
-
-## 0. TL;DR (read this first)
-
-- **What it is:** an autonomous **wind-powered surface drone** (a small sailing boat) built on a **LilyGO T-Beam V1.1** (ESP32). Its mission is **autonomous marine data acquisition**: sail to GPS waypoints, collect sensor data, and send telemetry over **LoRa 433 MHz** to a ground station.
-- **It is a school research project (PER)** in France. Documentation exists in **French and Spanish**; code comments mix **English/French/Spanish**. Communicate with the author in **English**.
-- **Propulsion is a rigid wing-profile sail** that freely weathervanes (~45° to the hull). Steering is done with **two actuators**: a binary ±10° aileron (chooses tack) and a multi-turn **winch "rudder"** (heading). A **single propeller/ESC** is the no-wind backup.
-- **There is NO wind sensor and NO rudder/sail position feedback.** Wind direction is *estimated* from the GPS track. This is the single biggest limitation of the design.
-- **Firmware status:** Manual control, GPS/navigation, and LoRa telemetry are **done and hardware-tested**. Wind estimation and autonomous sail navigation are **coded but never tested on water**. External sensors, data logging, and autonomous propulsion are **not implemented**.
-- **The firmware was fully rewritten** ("Post-Claude" rewrite) from a defective first-group codebase. The #1 reason for the rewrite: the original used `ESP32Servo` (LEDC), which **breaks interrupt-based RC reading**. The rewrite uses **MCPWM** instead.
-- **Two T-Beams are used:** one on the boat (the "drone"), one on the desk (the "transceiver"/ground radio). The transceiver bridges USB ↔ LoRa to a web UI ("IHM").
-- **Hardware gotchas that bite everyone:** the T-Beam can only be powered from its battery/USB (not the header pins) → a USB cable was soldered to the PCB 5 V rail as a patch; powering on USB-only browns out (motor "pulses", flashing fails). **Use a charged LiPo.**
+> **But de ce fichier :** donner à toute personne qui reprend le projet un contexte immédiat et complet. Il se suffit à lui-même : matériel, architecture du firmware, chaque choix de conception, chaque problème rencontré et sa solution, le logiciel de la station sol, les procédures de compilation et de flash, et le travail restant. À lire en entier avant de commencer.
 
 ---
 
-## 1. Project identity & people
+## 0. En bref (à lire en premier)
+
+- **Ce que c'est :** un **drone de surface autonome propulsé par le vent** (un petit voilier) construit autour d'une **LilyGO T-Beam V1.1** (ESP32). Sa mission est **l'acquisition autonome de données marines** : naviguer jusqu'à des waypoints GPS, relever des données de capteurs et envoyer la télémétrie en **LoRa 433 MHz** à une station sol.
+- **C'est un projet d'école (PER)** en France. La documentation existe en **français et en espagnol** ; les commentaires du code mélangent **anglais, français et espagnol**. L'auteur du firmware communique en **anglais**.
+- **La propulsion est une voile rigide à profil d'aile** qui s'oriente librement comme une girouette (environ 45° par rapport à la coque). La direction utilise **deux actionneurs** : un aileron binaire ±10° (choix de l'amure) et un **« safran » à treuil** multi-tours (cap). **Une seule hélice avec un ESC** sert de secours quand il n'y a pas de vent.
+- **Il n'y a NI capteur de vent NI retour de position du safran ou de la voile.** La direction du vent est *estimée* à partir de la trace GPS. C'est la plus grosse limite de la conception.
+- **État du firmware :** le contrôle manuel, le GPS et la navigation, et la télémétrie LoRa sont **faits et testés sur le matériel**. L'estimation du vent et la navigation autonome à la voile sont **codées mais jamais testées sur l'eau**. Les capteurs externes, l'enregistrement des données et la propulsion autonome **ne sont pas implémentés**.
+- **Le firmware a été entièrement réécrit** à partir du code défectueux du premier groupe. Raison n°1 de la réécriture : l'ancien code utilisait `ESP32Servo` (LEDC), qui **casse la lecture de la radiocommande par interruptions**. La réécriture utilise **MCPWM** à la place.
+- **Deux T-Beam sont utilisées :** une sur le bateau (le « drone »), une sur la table (le « transceiver », la radio de la station sol). Le transceiver fait le lien USB ↔ LoRa avec une interface web (« IHM »).
+- **Pièges matériels qui piègent tout le monde :** la T-Beam ne peut être alimentée que par sa batterie ou son USB (pas par les broches du connecteur) → un câble USB a été soudé sur le rail 5 V du PCB en guise de rustine ; alimentée seulement par USB, la tension s'effondre (moteur par « à-coups », flash qui échoue). **Utiliser une LiPo chargée.**
+
+---
+
+## 1. Identité du projet et personnes
 
 | | |
 |---|---|
-| **Project** | PER — autonomous sailing surface drone for oceanographic data acquisition |
-| **Board** | LilyGO T-Beam V1.1 (ESP32 WROVER + SX1276 LoRa + u-blox NEO-6M GPS + AXP192 PMIC) |
-| **Language/target** | Arduino C++, ESP32 Arduino Core 3.x |
-| **Original code author** | Mohamed EL JILY (first group — `boat.ino`, now considered defective/legacy) |
-| **Current firmware author** | Facundo Arito (engineering student; designed the KiCad PCB V2; did the full firmware rewrite) |
-| **Git remote** | `https://github.com/DeltaGod/PER_MEA_LYINCROYAP.git` (branch `main`) |
-| **Test location** | Brest, France (≈ 48.36° N, −4.56° W) |
-| **Languages in repo** | Reports in French & Spanish; code comments mixed EN/FR/ES |
+| **Projet** | PER — drone voilier de surface autonome pour l'acquisition de données océanographiques |
+| **Carte** | LilyGO T-Beam V1.1 (ESP32 WROVER + LoRa SX1276 + GPS u-blox NEO-6M + gestion d'alimentation AXP192) |
+| **Langage / cible** | C++ Arduino, cœur ESP32 Arduino 3.x |
+| **Auteur du code d'origine** | Mohamed EL JILY (premier groupe — `boat.ino`, considéré aujourd'hui comme défectueux / ancien) |
+| **Auteur du firmware actuel** | Facundo Arito (élève ingénieur ; a conçu le PCB V2 sous KiCad ; a réécrit tout le firmware) |
+| **Dépôt Git** | `https://github.com/DeltaGod/PER_MEA_LYINCROYAP.git` (branche `main`) |
+| **Lieu des essais** | Brest, France (≈ 48,36° N, −4,56° O) |
+| **Langues dans le dépôt** | Rapports en français et en espagnol ; commentaires du code en anglais, français et espagnol |
 
 ---
 
-## 2. Physical concept (how the boat actually works)
+## 2. Principe physique (comment le bateau fonctionne vraiment)
 
-The boat is propelled by a **freely-rotating wing-profile sail** on a vertical axis. Because of its aerodynamic shape, the sail self-aligns so the wind always arrives ~45° from the hull centerline — **no active sail-angle control is needed** for basic propulsion.
+Le bateau est propulsé par une **voile à profil d'aile libre en rotation** sur un axe vertical. Grâce à sa forme aérodynamique, la voile s'aligne seule : le vent arrive toujours à environ 45° de l'axe de la coque — **aucun réglage actif de l'angle de voile n'est nécessaire** pour la propulsion de base.
 
-Steering/heading uses **two actuators working together**:
+La direction et le cap utilisent **deux actionneurs qui travaillent ensemble** :
 
-| Actuator | Component | Role | Behaviour |
+| Actionneur | Composant | Rôle | Comportement |
 |---|---|---|---|
-| **Sail aileron** | Futaba S3003 servo | Small flap on the sail trailing edge | **Binary ±10° only.** Chooses which side the sail pushes → selects the tack (port/starboard). Modeled in code as a sign: `sailState = +1` or `−1`. Only the two extreme positions have physical meaning. |
-| **Rudder / "safran" winch** | Graupner Regatta ECO II (mod. 5176) | Primary heading (yaw) actuator | **Positional multi-turn winch servo:** PWM sets a *target shaft position*, not a speed. 1500 µs = mechanical center; full travel = 6 turns; holds position under load. |
-| **Propeller** | Single ESC (Pro-Tronik Black Fet) | No-wind backup propulsion | One ESC only (the original dual-ESC differential thrust was removed in PCB V2). |
+| **Aileron de voile** | Servo Futaba S3003 | Petit volet au bord de fuite de la voile | **Binaire ±10° uniquement.** Choisit le côté vers lequel la voile pousse → choisit l'amure (bâbord / tribord). Codé comme un signe : `sailState = +1` ou `−1`. Seules les deux positions extrêmes ont un sens physique. |
+| **Safran à treuil** | Graupner Regatta ECO II (mod. 5176) | Actionneur principal du cap | **Servo treuil multi-tours en position :** le PWM fixe une *position cible de l'axe*, pas une vitesse. 1500 µs = centre mécanique ; course totale = 6 tours ; tient sa position sous charge. |
+| **Hélice** | Un ESC (Pro-Tronik Black Fet) | Propulsion de secours sans vent | Un seul ESC (la poussée différentielle à deux ESC d'origine a été supprimée sur le PCB V2). |
 
-**No wind sensor.** Wind direction is **inferred from the GPS track** over time (see §10). There is also **no position feedback** on the winch rudder, so the firmware never truly knows the real rudder/sail angle — it only knows the commanded value.
+**Pas de capteur de vent.** La direction du vent est **déduite de la trace GPS** dans le temps (voir §10). Il n'y a pas non plus de **retour de position** sur le safran à treuil : le firmware ne connaît jamais vraiment l'angle réel du safran ou de la voile, seulement la valeur commandée.
 
-**Control summary:**
+**Résumé des commandes :**
 
-| You want to… | You do… |
+| Pour… | On fait… |
 |---|---|
-| Change which way the sail pushes (tack) | Toggle the aileron ±10° (RC channel CH2) |
-| Change heading / yaw | Move the rudder winch (CH4) |
-| Run the propeller (no wind) | CH3 throttle (bidirectional; manual mode only) |
-| Switch operating mode | CH5 three-position switch |
+| Changer le côté vers lequel la voile pousse (amure) | Basculer l'aileron ±10° (voie RC CH2) |
+| Changer le cap | Bouger le treuil du safran (CH4) |
+| Faire tourner l'hélice (sans vent) | Gaz CH3 (bidirectionnel ; mode manuel uniquement) |
+| Changer de mode de fonctionnement | Interrupteur 3 positions CH5 |
 
 ---
 
-## 3. Hardware
+## 3. Matériel
 
-### 3.1 Main components
+### 3.1 Composants principaux
 
-| Component | Details |
+| Composant | Détails |
 |---|---|
-| **LilyGO T-Beam V1.1** | ESP32-D0WDQ6-V3 (WROVER), SX1276 LoRa (433 MHz here), u-blox NEO-6M GPS, AXP192 power-management IC, 18650/JST LiPo holder, USB-C |
-| **Sail servo** | Futaba S3003 — center **1520 µs** (not 1500!), used ±10° binary |
-| **Rudder winch** | Graupner Regatta ECO II 5176 — winch servo, 1500 µs center, 6 turns travel, idle 300–350 mA, **load up to 2.5–3.3 A** |
-| **ESC** | Pro-Tronik Black Fet (BF20A/30A/45A). LiPo cell count + LVC **must be set with the EPRG-3 card** (cannot be set from the TX). Supports bidirectional mode. |
-| **RC TX** | Pro-Tronik PTR-6A — 6 ch FHSS 2.4 GHz, PWM 1000–2000 µs, 50 Hz. **Throttle stick min is ≈1265 µs, not 1000.** |
-| **RC RX** | Pro-Tronik R8X (8 ch), built-in failsafe |
-| **GPS antenna** | Taoglas active, **u.FL** connector |
-| **PCB** | Custom KiCad 9 interface board; V1 (defective) and V2 (current) |
-| **Battery** | 2S LiPo (was running ~7 V; see LVC issue in §13). Group's fix: more capacity / higher voltage. |
+| **LilyGO T-Beam V1.1** | ESP32-D0WDQ6-V3 (WROVER), LoRa SX1276 (433 MHz ici), GPS u-blox NEO-6M, circuit de gestion d'alimentation AXP192, support LiPo 18650/JST, USB-C |
+| **Servo de voile** | Futaba S3003 — centre **1520 µs** (pas 1500 !), utilisé en binaire ±10° |
+| **Treuil du safran** | Graupner Regatta ECO II 5176 — servo treuil, centre 1500 µs, course 6 tours, au repos 300–350 mA, **en charge jusqu'à 2,5–3,3 A** |
+| **ESC** | Pro-Tronik Black Fet (BF20A/30A/45A). Le nombre de cellules LiPo et la coupure basse tension **se règlent obligatoirement avec la carte EPRG-3** (impossible depuis l'émetteur). Accepte le mode bidirectionnel. |
+| **Émetteur RC** | Pro-Tronik PTR-6A — 6 voies FHSS 2,4 GHz, PWM 1000–2000 µs, 50 Hz. **Le minimum du manche des gaz est ≈ 1265 µs, pas 1000.** |
+| **Récepteur RC** | Pro-Tronik R8X (8 voies), sécurité intégrée |
+| **Antenne GPS** | Taoglas active, connecteur **u.FL** |
+| **PCB** | Carte d'interface maison sous KiCad 9 ; V1 (défectueuse) et V2 (actuelle) |
+| **Batterie** | Principale : LiPo 2S (~7,4 V) pour l'électronique. Propulsion : LiPo 4S séparée (Pichler 5500 mAh, 14,8 V nominal) pour l'ESC et le moteur uniquement, masse commune (voir `notice_batterie_propulsion.pdf`). Problème de coupure basse tension au §13. |
 
-### 3.2 Full pin map — PCB V2 (current, authoritative = `main/src/config/BoardConfig.h`)
+### 3.2 Brochage complet — PCB V2 (actuel ; la référence est `main/src/config/BoardConfig.h`)
 
-| Signal | GPIO | Notes |
+| Signal | GPIO | Remarques |
 |---|---|---|
-| RC CH2 (sail toggle) | 39 | SVN, input-only |
-| RC CH3 (throttle) | 14 | freed (no longer shares I2C) |
-| RC CH4 (rudder winch) | 13 | freed |
-| RC CH5 (mode selector) | 4 | 3-position switch |
-| Sail servo PWM out | 2 | via BC548 NPN level shifter |
-| Rudder winch PWM out | 25 | via BC548 NPN level shifter |
-| ESC1 PWM out | 15 | **single ESC** (ESC2 removed) |
-| Battery ADC | 36 | SVP, ADC1_CH0, input-only; external divider R5=562k/R6=120k |
+| RC CH2 (bascule de voile) | 39 | SVN, entrée seule |
+| RC CH3 (gaz) | 14 | libérée (ne partage plus l'I2C) |
+| RC CH4 (treuil du safran) | 13 | libérée |
+| RC CH5 (choix du mode) | 4 | interrupteur 3 positions |
+| Sortie PWM servo de voile | 2 | via adaptateur de niveau NPN BC548 |
+| Sortie PWM treuil du safran | 25 | via adaptateur de niveau NPN BC548 |
+| Sortie PWM ESC1 | 15 | **un seul ESC** (ESC2 supprimé) |
+| ADC batterie | 36 | SVP, ADC1_CH0, entrée seule ; pont diviseur externe R5 = 562k / R6 = 120k |
 | LoRa SCK / MISO / MOSI / CS | 5 / 19 / 27 / 18 | SPI **HSPI** |
-| **LoRa RST** | **23** | hardware reset (correct pin; LilyGO docs wrongly say 14). Free now that CH6 was removed. |
-| LoRa IRQ (DIO0) | 26 | polling used |
-| GPS RX / TX (Serial1) | 34 / 12 | 9600 baud |
-| I2C SDA / SCL | 21 / 22 | AXP192 internal **+ expansion connector** (FREE for future sensors) |
+| **LoRa RST** | **23** | reset matériel (bonne broche ; la doc LilyGO indique 14 par erreur). Libre depuis la suppression de CH6. |
+| LoRa IRQ (DIO0) | 26 | lecture par scrutation |
+| GPS RX / TX (Serial1) | 34 / 12 | 9600 bauds |
+| I2C SDA / SCL | 21 / 22 | AXP192 interne **+ connecteur d'extension** (LIBRE pour de futurs capteurs) |
 
-**Do NOT use GPIO35** for anything: the T-Beam has a low-impedance (~370 Ω) divider permanently soldered to it that drains ~20 mA continuously. Battery sensing is on GPIO36 instead.
+**Ne JAMAIS utiliser GPIO35** : la T-Beam a un pont à faible impédance (~370 Ω) soudé en permanence dessus, qui consomme ~20 mA en continu. La mesure de la batterie se fait sur GPIO36.
 
-**Avoided conflicts (resolved in PCB V2):** GPIO21/22 are now dedicated to I2C (RC moved off them); GPIO23 is free for LoRa RST (CH6 removed); GPIO32/33 (LoRa DIO1/2) are unused by the LoRa lib (DIO0-only polling), so they don't conflict.
+**Conflits évités (résolus sur le PCB V2) :** GPIO21/22 sont maintenant réservées à l'I2C (la RC a été déplacée) ; GPIO23 est libre pour le RST du LoRa (CH6 supprimée) ; GPIO32/33 (DIO1/2 du LoRa) ne sont pas utilisées par la bibliothèque LoRa (scrutation sur DIO0 seulement), donc pas de conflit.
 
-### 3.3 PCB V2 hardware notes
+### 3.3 Remarques matérielles sur le PCB V2
 
-- **3.3 V → 5 V level shifting:** PWM outputs go through **NPN BC548** transistors (common-emitter). The transistor *inverts*, so MCPWM must use **`DUTY_MODE_0` (active-high) on BOTH channels** — using `DUTY_MODE_1` double-inverts and kills the signal (this was a real bug, see §13).
-- **Battery divider:** R5 = 562 kΩ (high side; schematic labels it "560K" but the installed E96 part is **562 kΩ** — code correctly uses 562000.0f, do NOT "fix" to 560k), R6 = 120 kΩ → ratio (562k+120k)/120k = **5.683**, 11 dB ADC attenuation. Drain ≈ 10.9 µA at 7.4 V.
-- **5 V rail:** Pololu 2866 step-down regulator from the battery.
-- **I2C persistent:** `Wire.end()` was removed from AXP power init so the I2C bus stays live for future sensors on the expansion connector.
+- **Adaptation 3,3 V → 5 V :** les sorties PWM passent par des transistors **NPN BC548** (émetteur commun). Le transistor *inverse* le signal, donc MCPWM doit utiliser **`DUTY_MODE_0` (actif à l'état haut) sur LES DEUX voies** — `DUTY_MODE_1` inverse deux fois et tue le signal (c'était un vrai bug, voir §13).
+- **Pont diviseur de la batterie :** R5 = 562 kΩ (côté haut ; le schéma indique « 560K » mais la pièce E96 montée est une **562 kΩ** — le code utilise bien 562000.0f, ne PAS « corriger » en 560k), R6 = 120 kΩ → rapport (562k + 120k) / 120k = **5,683** sur le papier, mais le **rapport réel mesuré sur la carte est ≈ 11,4** → ADC en **2,5 dB** avec `BAT_CAL_GAIN = 2.0047` (banc, octobre–novembre 2026 : en 11 dB la broche lisait 733 à 785 mV au lieu de 0,65 V). Le 2,5 dB est linéaire jusqu'à ~1250 mV sur la broche, soit ≈ 13 V de batterie : ne jamais brancher la 4S sur ce pont sans changer l'atténuation.
+- **Rail 5 V :** régulateur abaisseur Pololu 2866 alimenté par la batterie.
+- **I2C toujours actif :** `Wire.end()` a été retiré de l'init de l'AXP pour que le bus I2C reste disponible pour de futurs capteurs sur le connecteur d'extension.
 
 ---
 
-## 4. Repository layout
+## 4. Organisation du dépôt
 
-> **Note on the root folder:** the project content used to live under `Informatica/Post-Claude/`. It was **moved up** so the project root is now **`Informatica/`** directly (contains `.git`, `main/`, `transceiver/`, `IHM/`, `test/`, `docs/`, `CLAUDE.md`). The folder name may change again — treat the directory that contains `main/main.ino` as the **project root**. Older docs/memory may still say "Post-Claude".
+> **Remarque sur le dossier racine :** le nom du dossier racine a déjà changé plusieurs fois. La **racine du projet** est le dossier qui contient `main/main.ino`.
 
 ```
-<project-root>/                 (currently Informatica/, formerly Post-Claude/)
-├── CLAUDE.md                   — long-form dev log / reference (authoritative history)
-├── README.md                   — build/usage readme (somewhat stale vs current firmware)
-├── AI_CONTEXT.md               — THIS FILE
+<racine-du-projet>/
+├── README.md                   — guide de compilation et d'utilisation (en partie ancien par rapport au firmware actuel)
+├── AI_CONTEXT.md               — CE FICHIER
 ├── main/
-│   ├── main.ino                — entry point: DroneApp app; setup(){begin()} loop(){update()}
+│   ├── main.ino                — point d'entrée : application DroneApp ; setup(){begin()} loop(){update()}
 │   └── src/
-│       ├── app/DroneApp.*      — orchestrator + cooperative scheduler
-│       ├── config/             — BoardConfig.h (pins/thresholds), Calibration.h (µs values)
-│       ├── core/Types.h        — ControlMode enum, RcFrame, ActuatorCommand, GpsPosition, Waypoint…
+│       ├── app/DroneApp.*      — chef d'orchestre + ordonnanceur coopératif
+│       ├── config/             — BoardConfig.h (broches / seuils), Calibration.h (valeurs en µs)
+│       ├── core/Types.h        — ControlMode, RcFrame, ActuatorCommand, GpsPosition, Waypoint…
 │       ├── control/            — ModeManager, ManualController, AutoController
 │       ├── drivers/            — AxpPower, RcReceiver, McpwmActuators, GpsUart, LoRaRadio, BatteryAdc
-│       ├── comm/LoRaComm.*     — JSON heartbeat builder + command dispatcher
+│       ├── comm/LoRaComm.*     — construction de la trame d'état JSON + traitement des commandes
 │       └── navigation/         — Navigator, MissionPlan, MissionManager,
 │                                 navigation.h, oldNavigation.h, NavigationConfig.h, NavigationSelector.h
-├── transceiver/transceiver.ino — ground-station T-Beam sketch (USB ↔ LoRa bridge + RSSI injection)
-├── IHM/                        — web ground station (FastAPI + MongoDB + Leaflet); start_ihm.sh / stop_ihm.sh
-├── test/                       — native (host) unit tests — CURRENTLY BROKEN/STALE (see §15)
-└── docs/                       — LaTeX reports (FR + ES) and PDFs
+├── transceiver/transceiver.ino — programme de la T-Beam station sol (pont USB ↔ LoRa + ajout du RSSI)
+├── IHM/                        — station sol web (FastAPI + MongoDB + Leaflet) ; start_ihm.sh / stop_ihm.sh
+├── test/                       — tests unitaires sur PC — ACTUELLEMENT CASSÉS / PÉRIMÉS (voir §15)
+└── docs/                       — rapports LaTeX (FR + ES) et PDF
 ```
 
-**Legacy directories to IGNORE (defective / reference only):**
-- `Informatica/Arduino/boat/` — first group's original `boat.ino` (Mohamed EL JILY). Defective.
-- `Informatica/Post_GPT/` — an earlier GPT-assisted rewrite; use only as architectural reference.
+**Anciens dossiers à IGNORER (défectueux / pour référence seulement) :**
+- `Informatica/Arduino/boat/` — `boat.ino` d'origine du premier groupe (Mohamed EL JILY). Défectueux.
+- `Informatica/Post_GPT/` — une réécriture antérieure assistée par GPT ; à utiliser seulement comme référence d'architecture.
 
-> Arduino IDE quirk: the IDE only compiles `.cpp` in the sketch folder or under a `src/` subdir. All firmware source lives under `main/src/...` and uses **relative includes** (`../sibling/Foo.h`).
+> Particularité de l'Arduino IDE : il ne compile que les `.cpp` du dossier du sketch ou d'un sous-dossier `src/`. Tout le code du firmware est dans `main/src/...` et utilise des **inclusions relatives** (`../dossier/Foo.h`).
 
 ---
 
-## 5. Software architecture
+## 5. Architecture logicielle
 
-**Style:** layered OOP, single-core **cooperative event loop** (no RTOS). `DroneApp::update()` runs every `loop()` and fires each task when its period elapses (no `delay()`, which would break RC interrupt timing).
+**Style :** programmation objet en couches, **boucle d'événements coopérative** sur un seul cœur (pas de RTOS). `DroneApp::update()` tourne à chaque `loop()` et lance chaque tâche quand sa période est écoulée (pas de `delay()`, qui casserait la mesure des impulsions RC par interruptions).
 
 ```
 main.ino
-└── DroneApp (orchestrator)
+└── DroneApp (chef d'orchestre)
       ├── DRIVERS
-      │   ├── AxpPower        — AXP192 init: LDO2=LoRa, LDO3=GPS, DCDC1=3.3V, battery ADC on
-      │   ├── RcReceiver      — 4-ch interrupt PWM (CH2/3/4/5), ISR-safe portMUX, 100 ms loss timeout
-      │   ├── McpwmActuators  — MCPWM (NOT LEDC) for sail/rudder/ESC; slew-rate limited
-      │   ├── GpsUart         — Serial1, TinyGPSPlus; sends UBX CFG-CFG + CFG-ANT at boot
-      │   ├── LoRaRadio       — SX1276, SPI HSPI, 433 MHz, blocking TX, polling RX
-      │   └── BatteryAdc      — GPIO36, divider 5.683, 11 dB
+      │   ├── AxpPower        — init AXP192 : LDO2 = LoRa, LDO3 = GPS, DCDC1 = 3,3 V, ADC batterie activé
+      │   ├── RcReceiver      — 4 voies PWM sur interruption (CH2/3/4/5), portMUX sûr en ISR, perte après 100 ms
+      │   ├── McpwmActuators  — MCPWM (PAS LEDC) pour voile / safran / ESC ; variation limitée
+      │   ├── GpsUart         — Serial1, TinyGPSPlus ; envoie UBX CFG-CFG + CFG-ANT au démarrage
+      │   ├── LoRaRadio       — SX1276, SPI HSPI, 433 MHz, émission bloquante, réception par scrutation
+      │   └── BatteryAdc      — GPIO36, pont 5,683 × gain 2,0047, 2,5 dB, 16 mesures + filtre α = 0,1
       ├── COMM
-      │   └── LoRaComm        — JSON heartbeat TX (1 Hz) + command RX dispatcher
+      │   └── LoRaComm        — émission de la trame d'état JSON (1 Hz) + traitement des commandes reçues
       ├── CONTROL
       │   ├── ModeManager     — CH5 → ControlMode {Failsafe, Sail, Manual, Automatic}
-      │   ├── ManualController— unified manual: sail(CH2) + rudder(CH4) + bidirectional motor(CH3)
-      │   └── AutoController  — wraps navigation.h; wind observation; maps nav rudder→winch µs
+      │   ├── ManualController— manuel unifié : voile (CH2) + safran (CH4) + moteur bidirectionnel (CH3)
+      │   └── AutoController  — utilise navigation.h ; observation du vent ; convertit l'angle de safran en µs du treuil
       └── NAVIGATION
-          ├── Navigator       — haversine distance + bearing (stateless namespace)
-          ├── MissionPlan     — up to 16 waypoints + mode (Linear/Circuit)
-          └── MissionManager  — state machine: Idle→Running→Returning→Complete; emergencyReturn()
+          ├── Navigator       — distance et cap par haversine (sans état)
+          ├── MissionPlan     — jusqu'à 16 waypoints + mode (Linéaire / Circuit)
+          └── MissionManager  — machine à états : Idle → Running → Returning → Complete ; emergencyReturn()
 ```
 
-**Scheduler periods** (`main/src/app/DroneApp.h`):
+**Périodes de l'ordonnanceur** (`main/src/app/DroneApp.h`) :
 
-| Task | Period |
+| Tâche | Période |
 |---|---|
-| Control loop (RC read → mode → actuators) | **20 ms (50 Hz)** |
-| Battery sample | 250 ms |
-| Debug serial print | 200 ms (5 Hz) |
-| LoRa heartbeat TX | **1000 ms (1 Hz)** |
-| GPS drain / LoRa RX poll | every `loop()` (not rate-limited) |
+| Boucle de contrôle (lecture RC → mode → actionneurs) | **20 ms (50 Hz)** |
+| Mesure batterie | 250 ms |
+| Affichage série de débogage | 200 ms (5 Hz) |
+| Émission de la trame d'état LoRa | **1000 ms (1 Hz)** |
+| Lecture GPS / réception LoRa | à chaque `loop()` (non ralenties) |
 
 ---
 
-## 6. Critical technical decisions (non-negotiable design rules)
+## 6. Choix techniques critiques (règles à ne pas changer)
 
-1. **MCPWM, never LEDC.** The ESP32 LEDC peripheral (used by `ESP32Servo`/`analogWrite`) corrupts the interrupt-driven RC reading — channels read 0. MCPWM is independent of GPIO interrupts. *Never reintroduce LEDC/ESP32Servo for actuators.*
-2. **Interrupt-driven RC, ISR-safe.** GPIO CHANGE interrupts capture `micros()` on edges; `portMUX` critical sections; valid pulse window 800–2200 µs; 100 ms timeout = channel lost (returns 0). ISRs in `IRAM_ATTR`.
-3. **All actuator commands in microseconds**, never degrees — matches PWM hardware, fewer conversion bugs.
-4. **Sail is binary** (+1/−1 → SAIL_PLUS_US/SAIL_MINUS_US), with a center deadband and memorized state.
-5. **Slew-rate limiting** on the ESC output: max **30 µs per 20 ms tick** (≈1500 µs/s) to avoid mechanical jerks.
-6. **BC548 needs `DUTY_MODE_0` on both PWM channels** (the transistor already inverts).
-7. **AXP192 rails must be enabled in code** or GPS/LoRa get no power. `Wire.end()` removed → I2C stays live.
-8. **GPS needs UBX init at boot:** CFG-CFG (factory reset, clears a flash config that can mute NMEA) + CFG-ANT (`flags=0x001B`, powers the active antenna's LNA and switches RF to the u.FL connector).
+1. **MCPWM, jamais LEDC.** Le périphérique LEDC de l'ESP32 (utilisé par `ESP32Servo` / `analogWrite`) perturbe la lecture RC par interruptions — les voies lisent 0. MCPWM est indépendant des interruptions GPIO. *Ne jamais remettre LEDC / ESP32Servo pour les actionneurs.*
+2. **Lecture RC par interruptions, sûre en ISR.** Les interruptions GPIO CHANGE relèvent `micros()` sur les fronts ; sections critiques `portMUX` ; impulsion valide entre 800 et 2200 µs ; au-delà de 100 ms sans impulsion, la voie est perdue (renvoie 0). ISR en `IRAM_ATTR`.
+3. **Toutes les commandes d'actionneurs en microsecondes**, jamais en degrés — correspond au matériel PWM, moins d'erreurs de conversion.
+4. **La voile est binaire** (+1 / −1 → SAIL_PLUS_US / SAIL_MINUS_US), avec une zone morte au centre et l'état mémorisé.
+5. **Limitation de vitesse de variation** sur la sortie ESC : **30 µs maximum par cycle de 20 ms** (≈ 1500 µs/s) pour éviter les à-coups mécaniques.
+6. **Le BC548 impose `DUTY_MODE_0` sur les deux voies PWM** (le transistor inverse déjà).
+7. **Les alimentations de l'AXP192 doivent être activées dans le code**, sinon le GPS et le LoRa ne sont pas alimentés. `Wire.end()` retiré → l'I2C reste actif.
+8. **Le GPS a besoin d'une init UBX au démarrage :** CFG-CFG (retour usine, efface une config en flash qui peut couper le NMEA) + CFG-ANT (`flags=0x001B`, alimente l'amplificateur de l'antenne active et bascule la RF sur le connecteur u.FL).
 
 ---
 
-## 7. Control modes (CH5 selector)
+## 7. Modes de contrôle (sélecteur CH5)
 
-`ModeManager::decode()` (authoritative — `main/src/control/ModeManager.cpp` + `BoardConfig.h`):
+`ModeManager::decode()` (référence : `main/src/control/ModeManager.cpp` + `BoardConfig.h`) :
 
-| CH5 pulse | Mode | Behaviour |
+| Impulsion CH5 | Mode | Comportement |
 |---|---|---|
-| **≤ 1250 µs** | **Automatic** | Follows the LoRa mission (autonomous navigation when a target is active and wind is known) |
-| **1400–1600 µs** | **Sail** | **Inert** — all outputs neutral (`ActuatorCommand{}` defaults). Also the safe fallback for out-of-band CH5. |
-| **> 1800 µs** | **Manual** | Unified manual control (sail + rudder + bidirectional motor) |
-| **0 (signal lost)** | **Failsafe** | **Behaves like Automatic** — follows the mission autonomously |
+| **≤ 1250 µs** | **Automatic** | Suit la mission LoRa (navigation autonome quand une cible est active et que le vent est connu) |
+| **1400–1600 µs** | **Sail** | **Inactif** — toutes les sorties au neutre (valeurs par défaut de `ActuatorCommand{}`). Sert aussi de repli sûr si CH5 est hors plage. |
+| **> 1800 µs** | **Manual** | Contrôle manuel unifié (voile + safran + moteur bidirectionnel) |
+| **0 (signal perdu)** | **Failsafe** | **Se comporte comme Automatic** — suit la mission en autonome |
 
-> ⚠️ **Safety:** Failsafe = autonomous. If RC is lost, the boat tries to navigate by itself. Autonomous mode has **never been tested on water**, so the **first real trial must be in Manual**, in calm water, with a recovery plan.
+> ⚠️ **Sécurité :** Failsafe = autonome. Si la radiocommande est perdue, le bateau essaie de naviguer seul. Le mode autonome n'a **jamais été testé sur l'eau**, donc **le premier vrai essai doit se faire en Manual**, sur eau calme, avec un plan pour récupérer le bateau.
 >
-> Note: which *physical* stick direction maps to low/high CH5 depends on the TX setup/channel reversing. The firmware numbers above are the truth; some hand-edited docs describe the stick direction differently.
+> Remarque : le sens *physique* du manche correspondant à CH5 bas ou haut dépend du réglage de l'émetteur (inversion de voie). Les valeurs du firmware ci-dessus font foi ; certains documents écrits à la main décrivent le sens du manche autrement.
 
-Enum (`core/Types.h`): `ControlMode { Failsafe, Sail, Manual, Automatic }`. (Renamed from the older `ManualServo`/`ManualProp` split when the unified manual mode was introduced.)
+Énumération (`core/Types.h`) : `ControlMode { Failsafe, Sail, Manual, Automatic }`. (Renommée à partir de l'ancienne séparation `ManualServo` / `ManualProp` lors de l'ajout du mode manuel unifié.)
 
 ---
 
-## 8. Manual mode (detailed)
+## 8. Mode manuel (détail)
 
-One function `ManualController::computeManual()` drives everything:
+Une seule fonction, `ManualController::computeManual()`, commande tout :
 
-- **CH2 → sail (binary):** deadband ±35 µs around 1500 µs. First frame initializes the state from stick position (avoids a snap on entry). Inside the deadband the last state holds. Output = `SAIL_PLUS_US` (+10°) or `SAIL_MINUS_US` (−10°).
-- **CH4 → rudder winch (positional):** measured stick travel `CH4_MIN_US=1180 … CH4_MAX_US=1790` maps linearly to `ROTOR_MIN_US=1417 … ROTOR_MAX_US=1583` (= ±90° physical). Center deadband snaps to `ROTOR_CENTER_US=1500`.
-- **CH3 → propeller (BIDIRECTIONAL):** *ratchet* throttle (does not self-center). See below.
+- **CH2 → voile (binaire) :** zone morte de ±35 µs autour de 1500 µs. La première trame initialise l'état à partir de la position du manche (évite un saut à l'entrée). Dans la zone morte, le dernier état est conservé. Sortie = `SAIL_PLUS_US` (+10°) ou `SAIL_MINUS_US` (−10°).
+- **CH4 → treuil du safran (en position) :** la course mesurée du manche `CH4_MIN_US=1180 … CH4_MAX_US=1790` est convertie linéairement en `ROTOR_MIN_US=1417 … ROTOR_MAX_US=1583` (= ±90° physiques). La zone morte centrale ramène à `ROTOR_CENTER_US=1500`.
+- **CH3 → hélice (BIDIRECTIONNELLE) :** manche des gaz *à cran* (ne revient pas au centre tout seul). Voir ci-dessous.
 
-### 8.1 Bidirectional motor (added; the ESC neutral is now 1500 µs)
+### 8.1 Moteur bidirectionnel (ajouté ; le neutre de l'ESC est maintenant 1500 µs)
 
-Originally the motor was 0–100 % forward only (unidirectional ESC, 1000 µs = stop). It was changed to **±100 %** using the ESC in **bidirectional mode** (neutral = 1500 µs):
+Au départ, le moteur allait seulement en avant de 0 à 100 % (ESC unidirectionnel, 1000 µs = arrêt). Il est passé à **±100 %** avec l'ESC en **mode bidirectionnel** (neutre = 1500 µs) :
 
-| CH3 stick | Power | ESC µs |
+| Manche CH3 | Puissance | µs ESC |
 |---|---|---|
-| `CH3_FULL_US` = 1100 | +100 % forward | 2000 |
-| `CH3_CENTER_US` = 1545 (±`ESC_CENTER_DEADBAND_US`=40) | 0 % stop | 1500 |
-| `CH3_ZERO_US` = 1990 | −100 % reverse | 1000 |
+| `CH3_FULL_US` = 1100 | +100 % avant | 2000 |
+| `CH3_CENTER_US` = 1545 (±`ESC_CENTER_DEADBAND_US` = 40) | 0 % arrêt | 1500 |
+| `CH3_ZERO_US` = 1990 | −100 % arrière | 1000 |
 
-To keep the whole firmware coherent, **neutral = 1500 µs is used everywhere** (`ESC_NEUTRAL_US`, also aliased as `ESC_STOP_US`): boot default, Failsafe, Sail mode, auto-stop. The write clamp's lower bound was dropped to `ESC_REVERSE_MIN_US=1000` to allow reverse. The default `ActuatorCommand.esc1Us` and the actuator init were changed from 1000→1500. Auto-mode throttle band (`AUTO_ESC_*`) was shifted into the forward half (1600/1700/1850).
+Pour que tout le firmware reste cohérent, **le neutre à 1500 µs est utilisé partout** (`ESC_NEUTRAL_US`, aussi appelé `ESC_STOP_US`) : valeur au démarrage, Failsafe, mode Sail, arrêt automatique. La borne basse de l'écriture a été descendue à `ESC_REVERSE_MIN_US=1000` pour permettre la marche arrière. La valeur par défaut de `ActuatorCommand.esc1Us` et l'init des actionneurs sont passées de 1000 à 1500. La plage des gaz du mode automatique (`AUTO_ESC_*`) a été décalée dans la moitié avant (1600 / 1700 / 1850).
 
-> ⚠️ **Reverse only works physically if the ESC is programmed for bidirectional throttle with the EPRG-3 card.** Otherwise <1500 µs is ignored (forward-only). `CH3_CENTER_US=1545` is an assumed midpoint and needs bench verification.
+> ⚠️ **La marche arrière ne fonctionne physiquement que si l'ESC est programmé en mode bidirectionnel avec la carte EPRG-3.** Sinon, en dessous de 1500 µs rien ne se passe (avant seulement). `CH3_CENTER_US=1545` est un milieu supposé, à vérifier au banc.
 
 ---
 
-## 9. Calibration constants (`main/src/config/Calibration.h`)
+## 9. Constantes de calibration (`main/src/config/Calibration.h`)
 
-| Constant | Value | Notes |
+| Constante | Valeur | Remarques |
 |---|---|---|
-| `SAIL_CENTER_US` | 1520 | Futaba S3003 center (not 1500) |
-| `SAIL_PLUS_US` / `SAIL_MINUS_US` | 1575 / 1465 | ±10° — **need bench calibration** |
-| `ROTOR_CENTER_US` | 1500 | rudder center |
-| `ROTOR_MIN_US` / `ROTOR_MAX_US` | 1417 / 1583 | ±90° physical (manual). HW can do ±1080° but it's limited. |
-| `ROTOR_RANGE_DEG` | 90 | physical half-travel mapping |
-| `ROTOR_AUTO_RANGE_DEG` | 20 | auto mode uses only ±20° of winch (±90° was too aggressive) |
-| `ESC_REVERSE_MIN_US` | 1000 | −100 % reverse (bidirectional) |
-| `ESC_NEUTRAL_US` (= `ESC_STOP_US`) | 1500 | neutral / stop |
-| `ESC_MAX_US` | 2000 | +100 % forward |
-| `ESC_CENTER_DEADBAND_US` | 40 | throttle center deadband |
-| `ESC_SLEW_US` | 30 µs/tick | slew limit |
-| `AUTO_ESC_MIN/CRUISE/MAX_US` | 1600/1700/1850 | forward-half band for auto propulsion (untested) |
-| `WIND_OBS_DISTANCE_M` | 30 | travel before wind estimate latches |
-| `WIND_OBS_SMOOTH_ALPHA` | 0.1 | circular EMA factor for GPS course |
-| Battery divider ratio | 5.683 | (562k+120k)/120k |
-| `RC_DEADBAND_US` | 35 | stick deadband |
-| CH5 thresholds | 1250 / 1400–1600 / 1800 | Auto / Sail / Manual |
+| `SAIL_CENTER_US` | 1520 | centre du Futaba S3003 (pas 1500) |
+| `SAIL_PLUS_US` / `SAIL_MINUS_US` | 1575 / 1465 | ±10° — **à calibrer au banc** |
+| `ROTOR_CENTER_US` | 1500 | centre du safran |
+| `ROTOR_MIN_US` / `ROTOR_MAX_US` | 1417 / 1583 | ±90° physiques (manuel). Le matériel peut faire ±1080° mais c'est limité. |
+| `ROTOR_RANGE_DEG` | 90 | demi-course physique |
+| `ROTOR_AUTO_RANGE_DEG` | 20 | le mode auto n'utilise que ±20° du treuil (±90° était trop brutal) |
+| `ESC_REVERSE_MIN_US` | 1000 | −100 % arrière (bidirectionnel) |
+| `ESC_NEUTRAL_US` (= `ESC_STOP_US`) | 1500 | neutre / arrêt |
+| `ESC_MAX_US` | 2000 | +100 % avant |
+| `ESC_CENTER_DEADBAND_US` | 40 | zone morte au centre des gaz |
+| `ESC_SLEW_US` | 30 µs/cycle | limite de variation |
+| `AUTO_ESC_MIN/CRUISE/MAX_US` | 1600/1700/1850 | plage avant pour la propulsion auto (non testée) |
+| `WIND_OBS_DISTANCE_M` | 30 | distance parcourue avant de figer l'estimation du vent |
+| `WIND_OBS_SMOOTH_ALPHA` | 0.1 | facteur du lissage circulaire du cap GPS |
+| Rapport du pont batterie | 5,683 | (562k + 120k) / 120k — rapport réel ≈ 11,4, corrigé par `BAT_CAL_GAIN` |
+| `BAT_CAL_GAIN` | 2,0047 | calibration au banc en 2,5 dB (7,46 V au multimètre) |
+| `RC_DEADBAND_US` | 35 | zone morte des manches |
+| Seuils CH5 | 1250 / 1400–1600 / 1800 | Auto / Sail / Manual |
 
-(The old ESC arming gesture — hold throttle low 2 s — was **removed** when the bidirectional + unified-manual changes landed. `ESC_ARM_*` constants are dead.)
+(L'ancien geste d'armement de l'ESC — gaz en bas pendant 2 s — a été **supprimé** avec le passage au bidirectionnel et au manuel unifié. Les constantes `ESC_ARM_*` ne servent plus.)
 
 ---
 
-## 10. Navigation (autonomous)
+## 10. Navigation (autonome)
 
-### 10.1 Wind estimation (Phase 5 — coded, untested on water)
+### 10.1 Estimation du vent (phase 5 — codée, non testée sur l'eau)
 
-No wind sensor → the wind is observed by sailing a fixed tack:
-1. A `wind-observation` LoRa command starts it. The boat fixes the sail at +10° (one tack).
-2. The GPS course is smoothed with a circular EMA.
-3. After traveling `WIND_OBS_DISTANCE_M` = 30 m, wind direction is latched as `smoothed_heading + 90°` (via `nav_handleWindObservation`).
-4. Alternatively a `wind-command {value: deg}` LoRa command sets the wind direction manually (the reliable fallback).
+Pas de capteur de vent → le vent est observé en naviguant sur une amure fixe :
+1. Une commande LoRa `wind-observation` la lance. Le bateau fixe la voile à +10° (une amure).
+2. Le cap GPS est lissé par une moyenne glissante circulaire.
+3. Après `WIND_OBS_DISTANCE_M` = 30 m parcourus, la direction du vent est figée à `cap_lissé + 90°` (via `nav_handleWindObservation`).
+4. Sinon, une commande LoRa `wind-command {value: deg}` impose la direction du vent à la main (la solution de repli fiable).
 
-The `wobs` field in the heartbeat reports observation progress (0–100 %) only while measuring. ⚠️ The +90° offset and 30 m threshold need field validation.
+Le champ `wobs` de la trame d'état donne l'avancement de l'observation (0–100 %), seulement pendant la mesure. ⚠️ Le décalage de +90° et le seuil de 30 m doivent être validés sur le terrain.
 
-### 10.2 Sail navigation algorithm (Phase 6 — coded, untested on water, no unit tests)
+### 10.2 Algorithme de navigation à la voile (phase 6 — codé, non testé sur l'eau, sans tests unitaires)
 
-`navigation.h` is a header-only algorithm **written by a teammate** (branch `Testautoboat` of `DeltaGod/PER_MEA_LYINCROYAP`) and integrated here. It is shared between firmware and a simulation. Public entry points:
+`navigation.h` est un algorithme en un seul fichier d'en-tête **écrit par un membre de l'équipe** (branche `Testautoboat` de `DeltaGod/PER_MEA_LYINCROYAP`) et intégré ici. Il est partagé entre le firmware et une simulation. Fonctions publiques :
 - `nav_handleNavigationWithState(state, boatHeading, wptHeading, wptDist, windDir, sailAngle, rudderAngle, reachedDist, boatLat, boatLng, wptLat, wptLng, corridorHalfWidth) → NavResult`
 - `nav_handleWindObservation(...) → NavResult`
 
-What it does:
-- **Upwind/downwind forbidden zones** with zigzag tacking (upwind forbidden ±45°, downwind ±20°).
-- **Gybe (empannage) avoidance** via a small state machine (loop around through upwind).
-- **Cross-track corridor** around the start→waypoint line (default half-width **100 m**).
-- **Lofer/abattre** (luff up / bear away) for fine heading via a rudder integrator.
-- Smarter initial tack selection (`nav_sideMovingTowardWaypoint` — picks the side that makes the most progress toward the waypoint).
-- "Passed the waypoint plane within the corridor" arrival detection (`nav_hasPassedWaypoint`) in addition to the distance check.
+Ce qu'il fait :
+- **Zones interdites au près et au portant** avec tirage de bords en zigzag (près interdit à ±45°, portant à ±20°).
+- **Évitement de l'empannage** par une petite machine à états (on tourne en passant par le près).
+- **Couloir latéral** autour de la ligne départ → waypoint (demi-largeur par défaut **100 m**).
+- **Lofer / abattre** pour affiner le cap grâce à un intégrateur sur le safran.
+- Choix plus malin de l'amure de départ (`nav_sideMovingTowardWaypoint` — prend le côté qui rapproche le plus du waypoint).
+- Détection d'arrivée « a franchi le plan du waypoint dans le couloir » (`nav_hasPassedWaypoint`) en plus du test de distance.
 
-**Selector mechanism:** `AutoController.h` includes `NavigationSelector.h`, which picks `navigation.h` or `oldNavigation.h` based on `#define USE_OLD_NAVIGATION` in `NavigationConfig.h` (default **0** = current algorithm). `oldNavigation.h` is the legacy fallback (kept, not compiled by default).
+**Mécanisme de sélection :** `AutoController.h` inclut `NavigationSelector.h`, qui choisit `navigation.h` ou `oldNavigation.h` selon `#define USE_OLD_NAVIGATION` dans `NavigationConfig.h` (par défaut **0** = algorithme actuel). `oldNavigation.h` est l'ancienne version de secours (conservée, non compilée par défaut).
 
-**`AutoController`** wraps the algorithm: it keeps persistent `sailAngle_`/`rudderAngle_` state (the lofer/abattre integrator needs it) and maps the nav rudder degrees **1:1 to physical winch degrees, clamped to ±`ROTOR_AUTO_RANGE_DEG` = 20°**. History: original mapping saturated; an early fix mapped ±20°→full ±90° which the author found far too aggressive ("demasiado elevado"); reverted to the gentle ±20° physical travel. Manual mode still uses the full ±90°.
+**`AutoController`** enveloppe l'algorithme : il garde en mémoire `sailAngle_` / `rudderAngle_` (nécessaire à l'intégrateur lofer / abattre) et convertit les degrés de safran de la navigation **1 pour 1 en degrés physiques du treuil, limités à ±`ROTOR_AUTO_RANGE_DEG` = 20°**. Historique : la conversion d'origine saturait ; une première correction faisait correspondre ±20° à ±90° complets, que l'auteur a trouvé beaucoup trop brutal (« demasiado elevado ») ; retour à une course physique douce de ±20°. Le mode manuel garde les ±90° complets.
 
-**Missing for real autonomy:** a **WinchTracker** (the Regatta ECO II has no position feedback, so the firmware can't know the true rudder position — it's integrated open-loop). Autonomous propulsion (ESC in auto) is effectively unused.
+**Ce qui manque pour une vraie autonomie :** un **WinchTracker** (le Regatta ECO II n'a pas de retour de position, donc le firmware ne peut pas connaître la vraie position du safran — elle est intégrée en boucle ouverte). La propulsion autonome (ESC en mode auto) n'est pratiquement pas utilisée.
 
 ---
 
-## 11. LoRa protocol
+## 11. Protocole LoRa
 
-**Radio:** SX1276, **433 MHz**, default SF7 / BW 125 kHz / CR 4/5. TX is **blocking** (`LoRa.endPacket()` ≈ 450 ms for a ~210 B packet at SF7 — blocks the loop once per second; acceptable for now, should go async before serious autonomous water tests). Parsed with `strstr()` on char buffers (no ArduinoJson).
+**Radio :** SX1276, **433 MHz**, SF7 / BW 125 kHz / CR 4/5 par défaut. L'émission est **bloquante** (`LoRa.endPacket()` ≈ 450 ms pour un paquet d'environ 210 octets en SF7 — bloque la boucle une fois par seconde ; acceptable pour l'instant, à rendre non bloquante avant de vrais essais autonomes sur l'eau). Analyse avec `strstr()` sur des tampons de caractères (pas d'ArduinoJson).
 
-### 11.1 Heartbeat (drone → ground, 1 Hz), current format
+### 11.1 Trame d'état (drone → sol, 1 Hz), format actuel
 
 ```json
 {"origin":"boat","type":"info","message":{
@@ -307,16 +307,16 @@ What it does:
   "fix":1,"sat":7,"hdop":2.2,"rc":1,
   "wt":3,"wc":1,"wobs":42,"rssi":-104}}
 ```
-- `servos.sail` = ±10° (binary); `servos.rudder` = winch degrees (manual ±90° / auto ±20°).
-- `fix/sat/hdop` = GPS health; `rc`=1 if the receiver delivers pulses.
-- `wt`/`wc` = waypoints total/current (flattened from the old `waypoints:{total,current}` to save bytes).
-- `wobs` = wind-observation progress 0–100 %, **present only while measuring**.
-- **`rssi` is NOT sent by the boat** — the *transceiver* appends `,"rssi":<packetRssi>` before the closing `}}` on each forwarded line (measured on the ground side over USB → doesn't count against the 255 B LoRa FIFO budget).
-- **`control_mode` was removed** (100 % redundant with `mode`; the IHM derives it). Mode mapping: Failsafe/Manual/Sail→`standby`, Auto+Idle/Complete→`route-ready`, Auto+Running/Returning→`navigate`.
-- Size ≈ 210 B (≈ 232 B worst case with `wobs`) — comfortably under the **255 B** SX1276 FIFO limit. Keep it small: integer heading, 5-decimal location.
-- Measured RSSI −101…−106 dBm at close range (hardware-tested).
+- `servos.sail` = ±10° (binaire) ; `servos.rudder` = degrés du treuil (manuel ±90° / auto ±20°).
+- `fix/sat/hdop` = état du GPS ; `rc` = 1 si le récepteur fournit des impulsions.
+- `wt` / `wc` = nombre total / numéro du waypoint en cours (aplati depuis l'ancien `waypoints:{total,current}` pour gagner des octets).
+- `wobs` = avancement de l'observation du vent 0–100 %, **présent seulement pendant la mesure**.
+- **`rssi` n'est PAS envoyé par le bateau** — c'est le *transceiver* qui ajoute `,"rssi":<packetRssi>` avant les `}}` de fin de chaque ligne transmise (mesuré côté sol et passé par l'USB → ne compte pas dans les 255 octets du tampon LoRa).
+- **`control_mode` a été supprimé** (complètement redondant avec `mode` ; l'IHM le déduit). Correspondance des modes : Failsafe / Manual / Sail → `standby`, Auto + Idle/Complete → `route-ready`, Auto + Running/Returning → `navigate`.
+- Taille ≈ 210 octets (≈ 232 octets au pire avec `wobs`) — bien en dessous de la limite de **255 octets** du tampon SX1276. À garder petite : cap en entier, position à 5 décimales.
+- RSSI mesuré entre −101 et −106 dBm à courte distance (testé sur le matériel).
 
-### 11.2 Commands (ground → drone)
+### 11.2 Commandes (sol → drone)
 
 ```json
 {"origin":"server","type":"command","message":{"navigate":true}}
@@ -327,167 +327,168 @@ What it does:
 {"origin":"server","type":"command","message":{"home":{"lat":48.36,"lon":-4.56}}}
 {"origin":"server","type":"command","message":{"waypoints":{"number":2,"points":"48.36,-4.56,48.37,-4.55"}}}
 ```
-All 7 uplink commands were hardware-verified.
+Les 7 commandes montantes ont été vérifiées sur le matériel.
 
-### 11.3 Transceiver (ground T-Beam)
+### 11.3 Transceiver (T-Beam au sol)
 
-`transceiver/transceiver.ino` on a second T-Beam, USB 115200. Bridges USB serial ↔ LoRa. Accepts shorthand CLI (`navigate`, `stop`, `restart`, `wind-obs`, `wind <deg>`, `home <lat,lon>`, `wpt <lat,lon,...>`) and raw JSON passthrough, and **injects RSSI** into each forwarded heartbeat.
+`transceiver/transceiver.ino` sur une seconde T-Beam, USB à 115200 bauds. Fait le lien port série USB ↔ LoRa. Accepte des commandes courtes (`navigate`, `stop`, `restart`, `wind-obs`, `wind <deg>`, `home <lat,lon>`, `wpt <lat,lon,...>`) et le JSON brut tel quel, et **ajoute le RSSI** à chaque trame d'état transmise.
 
 ---
 
-## 12. Ground station web UI (IHM)
+## 12. Interface web de la station sol (IHM)
 
-Located in `IHM/`. Stack: **Python FastAPI** webserver + **MongoDB** (Docker, port 27017) + **`serial_link.py`** (reads/writes the transceiver serial port, uses MongoDB as a message bus) + a **Leaflet.js** map in the browser (port **5000**), polling `/api/messages` at 1 Hz.
+Dans `IHM/`. Technologies : serveur web **Python FastAPI** + **MongoDB** (Docker, port 27017) + **`serial_link.py`** (lit et écrit sur le port série du transceiver, utilise MongoDB comme file de messages) + une carte **Leaflet.js** dans le navigateur (port **5000**), qui interroge `/api/messages` à 1 Hz.
 
-**Python deps** (`IHM/requirements.txt`): `fastapi`, `uvicorn`, `pymongo[asyncio]`, `pyserial`, `python-dotenv`. **MongoDB** via `IHM/docker-compose.yml` (`mongo:7`).
+**Dépendances Python** (`IHM/requirements.txt`) : `fastapi`, `uvicorn`, `pymongo[asyncio]`, `pyserial`, `python-dotenv`. **MongoDB** via `IHM/docker-compose.yml` (`mongo:7`).
 
-**Features:** map with boat position; click-to-place waypoints + send route; health panel with traffic-lights (Link/GPS/Battery/RC/Control) + RSSI; wind compass; trajectory prediction (`nav.js` = exact JS replica of `navigation.h` + a kinematic simulator); wind-measurement progress bar; Sim/Réel toggle; endpoints `/api/start /stop /set-mode /reconnect /reset-transceiver /navigate /wind-observation /wind-command /send-route`.
+**Fonctions :** carte avec la position du bateau ; placement des waypoints par clic + envoi de la route ; panneau d'état avec voyants (Liaison / GPS / Batterie / RC / Contrôle) + RSSI ; rose des vents ; prédiction de trajectoire (`nav.js` = copie exacte en JS de `navigation.h` + un simulateur cinématique) ; barre d'avancement de la mesure du vent ; bascule Sim / Réel ; points d'accès `/api/start /stop /set-mode /reconnect /reset-transceiver /navigate /wind-observation /wind-command /send-route`.
 
-**Transceiver auto-detection:** both T-Beams are Silicon Labs **CP2104** with unique serials. `config.py` resolves the transceiver port from `/dev/serial/by-id/` by serial number (no udev/root needed); `serial_link.py` re-resolves and reconnects on USB re-enumeration, opening with `dsrdtr/rtscts=False` so it doesn't reset the ESP32. **Serials: transceiver = `01C00B54`, boat = `02126CF1`.** (Optional udev rule in `IHM/99-autoboat.rules`.)
+**Détection automatique du transceiver :** les deux T-Beam ont une puce Silicon Labs **CP2104** avec un numéro de série unique. `config.py` trouve le port du transceiver dans `/dev/serial/by-id/` grâce à son numéro de série (pas besoin d'udev ni de root) ; `serial_link.py` le retrouve et se reconnecte quand l'USB se réénumère, et ouvre le port avec `dsrdtr/rtscts=False` pour ne pas redémarrer l'ESP32. **Numéros de série : transceiver = `01C00B54`, bateau = `02126CF1`.** (Règle udev facultative dans `IHM/99-autoboat.rules`.)
 
-**Run (Linux):**
+**Lancer (Linux) :**
 ```bash
 cd IHM
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # once
-./start_ihm.sh                 # autodetects the transceiver; opens http://localhost:5000
-./start_ihm.sh /dev/ttyUSB0    # or force the port
-./stop_ihm.sh                  # frees port 5000, brings MongoDB down
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # une seule fois
+./start_ihm.sh                 # détecte le transceiver ; ouvre http://localhost:5000
+./start_ihm.sh /dev/ttyUSB0    # ou imposer le port
+./stop_ihm.sh                  # libère le port 5000, arrête MongoDB
 ```
-`start_ihm.sh` launches MongoDB (docker compose), `serial_link.py`, `webserver.py`, and opens the browser. Scripts are robust (TERM→KILL, frees the uvicorn worker on 5000, `docker compose down`, `python -u`).
+`start_ihm.sh` lance MongoDB (docker compose), `serial_link.py`, `webserver.py`, puis ouvre le navigateur. Les scripts sont robustes (TERM puis KILL, libèrent le processus uvicorn sur le port 5000, `docker compose down`, `python -u`).
 
-**Run (Windows):** easiest via **WSL2 + Docker Desktop** (same scripts inside Ubuntu); attach the USB to WSL with **`usbipd-win`** (`usbipd bind/attach --wsl --busid <id>`). Native Windows alternative: Docker Desktop + Python, run `docker compose up`, `python serial_link.py`, `python webserver.py` manually, set `SERIAL_PORT_REAL=COMx` in `.env`.
+**Lancer (Windows) :** le plus simple est **WSL2 + Docker Desktop** (mêmes scripts dans Ubuntu) ; rattacher l'USB à WSL avec **`usbipd-win`** (`usbipd bind/attach --wsl --busid <id>`). Autre solution sous Windows directement : Docker Desktop + Python, lancer à la main `docker compose up`, `python serial_link.py`, `python webserver.py`, et mettre `SERIAL_PORT_REAL=COMx` dans `.env`.
 
-> ⚠️ **EDUROAM does not work.** On the EDUROAM institutional WiFi the IHM fails (client isolation / firewall/proxy block Docker/MongoDB and local comms). **Workaround tested by the group: tether the laptop to a phone hotspot.**
+> ⚠️ **EDUROAM ne fonctionne pas.** Sur le WiFi EDUROAM de l'école, l'IHM ne marche pas (isolation des clients / pare-feu / proxy qui bloquent Docker, MongoDB et les communications locales). **Solution testée par le groupe : connecter l'ordinateur au partage de connexion d'un téléphone.**
 >
-> ⚠️ **Never open a serial monitor** (gtkterm, Arduino IDE monitor, pyserial) on the transceiver port **while the IHM is running** — two readers corrupt the JSON.
+> ⚠️ **Ne jamais ouvrir un moniteur série** (gtkterm, moniteur de l'Arduino IDE, pyserial) sur le port du transceiver **pendant que l'IHM tourne** — deux lecteurs corrompent le JSON.
 
 ---
 
-## 13. Problems encountered & solutions (the full list)
+## 13. Problèmes rencontrés et solutions (liste complète)
 
-### 13.1 Resolved
+### 13.1 Résolus
 
-| Problem | Cause | Solution |
+| Problème | Cause | Solution |
 |---|---|---|
-| **RC channels read 0 when servos active** | `ESP32Servo` uses LEDC, which breaks GPIO-interrupt RC decoding | Rewrote actuators on **MCPWM**; never use LEDC |
-| **RC pins clashed with I2C/AXP192** | Original used GPIO21/22 (I2C) and GPIO23 (LoRa RST) for RC | PCB V2 moved RC to GPIO39/14/13/4; CH6 removed |
-| **~20 mA continuous drain** | GPIO35 has a low-impedance divider soldered on | Never read GPIO35; battery ADC on GPIO36 + high-impedance divider |
-| **LoRa RST didn't work** | LilyGO docs say GPIO14; hardware is GPIO23 | Use GPIO23 |
-| **Rudder servo dead** | `MCPWM_DUTY_MODE_1` on OPR_B double-inverted through BC548 | `DUTY_MODE_0` on both channels |
-| **ESC never armed** | PTR-6A throttle min ≈1265 µs; arm threshold was 1050 | Raised to 1300 (then arming removed entirely with bidirectional rework) |
-| **Stuck in Automatic at boot** | ModeManager read CH4 instead of CH5 | Read `frame.ch5` |
-| **GPS silent (no NMEA)** | A saved CFG-PRT in NEO-6M flash disabled NMEA output | Send **UBX CFG-CFG** factory reset at boot |
-| **GPS: 0 satellites with external antenna** | Antenna supervisor off → active antenna LNA unpowered, RF on internal antenna | Send **UBX CFG-ANT** `flags=0x001B` |
-| **Battery read 17.9 V** | Divider resistors physically swapped (120k/562k) | Swap resistors back (code was correct) |
-| **Serial port busy on flash** | A monitor/script held the port | `fuser /dev/ttyUSB0` + kill, or close the monitor |
+| **Voies RC à 0 quand les servos sont actifs** | `ESP32Servo` utilise LEDC, qui casse le décodage RC par interruptions GPIO | Actionneurs réécrits sur **MCPWM** ; ne jamais utiliser LEDC |
+| **Broches RC en conflit avec l'I2C / AXP192** | L'ancien code utilisait GPIO21/22 (I2C) et GPIO23 (RST du LoRa) pour la RC | Le PCB V2 a déplacé la RC sur GPIO39/14/13/4 ; CH6 supprimée |
+| **Consommation continue de ~20 mA** | GPIO35 a un pont à faible impédance soudé dessus | Ne jamais lire GPIO35 ; ADC batterie sur GPIO36 + pont à haute impédance |
+| **Le RST du LoRa ne marchait pas** | La doc LilyGO indique GPIO14 ; sur la carte c'est GPIO23 | Utiliser GPIO23 |
+| **Servo du safran mort** | `MCPWM_DUTY_MODE_1` sur OPR_B inversé deux fois à travers le BC548 | `DUTY_MODE_0` sur les deux voies |
+| **ESC jamais armé** | Minimum des gaz du PTR-6A ≈ 1265 µs ; le seuil d'armement était 1050 | Monté à 1300 (puis armement supprimé avec le passage au bidirectionnel) |
+| **Bloqué en Automatic au démarrage** | ModeManager lisait CH4 au lieu de CH5 | Lire `frame.ch5` |
+| **GPS muet (pas de NMEA)** | Une config CFG-PRT enregistrée dans la flash du NEO-6M coupait la sortie NMEA | Envoyer **UBX CFG-CFG** (retour usine) au démarrage |
+| **GPS : 0 satellite avec l'antenne externe** | Surveillance d'antenne désactivée → amplificateur de l'antenne active non alimenté, RF sur l'antenne interne | Envoyer **UBX CFG-ANT** `flags=0x001B` |
+| **Batterie lue à 17,9 V** | Résistances du pont physiquement inversées (120k / 562k) | Remettre les résistances dans le bon sens (le code était juste) |
+| **Lecture batterie fausse / instable (bat ≈ 4,4 V pour 7,5 V)** | Pont réel ≈ 11,4 (pas 5,68) + dérive de l'ADC en 11 dB | ADC en 2,5 dB, 16 mesures, filtre, `BAT_CAL_GAIN = 2.0047` |
+| **Port série occupé au moment du flash** | Un moniteur ou un script tenait le port | `fuser /dev/ttyUSB0` + kill, ou fermer le moniteur |
 
-### 13.2 Power topology — the big one (T-Beam can't be powered from header pins)
+### 13.2 Alimentation — le gros problème (la T-Beam ne peut pas être alimentée par les broches du connecteur)
 
-The T-Beam V1.1 **can only be powered reliably from its battery holder (JST) or USB**, **not** by injecting 5 V on the expansion header pins. But PCB V2 was designed to feed the T-Beam through the header `+5V` pin (Pololu output). That pin sits on the USB-VBUS path **after the protection diode** and **does not reliably reach the AXP192** (the PMIC that enables the 3.3 V / GPS / LoRa rails). So on header-pin power the AXP192 often **won't boot**, and under load the rail collapses (boat observed running at **~0.81 V**, a brownout), which also makes the CP2104 USB-serial chip re-enumerate (`cp210x ... status -19`).
+La T-Beam V1.1 **ne s'alimente de façon fiable que par son support de batterie (JST) ou par l'USB**, **pas** en injectant 5 V sur les broches du connecteur d'extension. Or le PCB V2 a été conçu pour alimenter la T-Beam par la broche `+5V` du connecteur (sortie du Pololu). Cette broche est sur le chemin USB-VBUS **après la diode de protection** et **n'atteint pas toujours l'AXP192** (le circuit qui active les alimentations 3,3 V / GPS / LoRa). Alimenté par les broches, l'AXP192 **ne démarre souvent pas**, et sous charge la tension s'effondre (bateau observé à **~0,81 V**), ce qui fait aussi réénumérer la puce USB-série CP2104 (`cp210x ... status -19`).
 
-**Quick patch adopted:** a USB-A→USB-C cable was cut; the **USB-A end (+5V/GND) soldered directly to the PCB 5 V rail**, USB-C plugged into the T-Beam — so PCB power enters via the T-Beam's *valid USB path* (VBUS→AXP192). It's an ugly patch. A proper PCB revision should route power to the correct T-Beam input (VBUS or the battery JST), not the header `+5V` pin.
+**Rustine adoptée :** un câble USB-A → USB-C a été coupé ; **le côté USB-A (+5 V / GND) est soudé directement sur le rail 5 V du PCB**, et l'USB-C est branché sur la T-Beam — l'alimentation du PCB entre donc par le *chemin USB valide* de la T-Beam (VBUS → AXP192). C'est une rustine peu propre. Une vraie révision du PCB devrait amener l'alimentation sur la bonne entrée de la T-Beam (VBUS ou la prise batterie JST), pas sur la broche `+5V` du connecteur.
 
-### 13.3 Motor "pulses" — ESC low-voltage cutoff (NOT a code bug)
+### 13.3 Moteur par « à-coups » — coupure basse tension de l'ESC (PAS un bug du code)
 
-At ~7 V the motor runs in bursts: it spins a moment, cuts, and only restarts after going to 0 % then back. **Cause:** the ESC's **low-voltage cutoff (LVC)**. A 2S pack at 7 V is ~3.5 V/cell; under motor load it sags below the ESC cutoff (~3.0–3.2 V/cell), the ESC cuts to protect the pack, voltage recovers unloaded, the cutoff re-arms → pulsing. Much worse if the ESC cell-count is mis-programmed. **Solution:** a fully-charged pack and **program the cell count / LVC with the EPRG-3 card**; the group's documented fix was to **chain LiPos in series for higher voltage** (~15.4 V) and add battery capacity/space. No code change fixes LVC.
+À ~7 V, le moteur tourne par à-coups : il tourne un instant, se coupe, et ne redémarre qu'après être repassé à 0 %. **Cause :** la **coupure basse tension** de l'ESC. Une 2S à 7 V fait ~3,5 V par cellule ; sous la charge du moteur elle descend sous le seuil de coupure de l'ESC (~3,0–3,2 V par cellule), l'ESC coupe pour protéger la batterie, la tension remonte à vide, la coupure se réarme → à-coups. Bien pire si le nombre de cellules de l'ESC est mal programmé. **Solution :** une batterie bien chargée et **programmer le nombre de cellules / la coupure basse tension avec la carte EPRG-3** ; la solution documentée par le groupe était de **mettre des LiPo en série pour une tension plus élevée** (~15,4 V) et d'ajouter de la capacité / de la place pour la batterie ; le choix retenu en 2026 est une **batterie de propulsion 4S séparée** (14,8 V nominal). Aucune modification du code ne règle ce problème.
 
-### 13.4 Flashing fails — same brownout
+### 13.4 Le flash échoue — même chute de tension
 
-`arduino-cli upload` fails repeatedly (`chip stopped responding`, `No serial data received`) with the CP2104 re-enumerating mid-write — **only when the T-Beam is powered through the PCB**. The flash erase/write current spike browns out the ESP32. **Solution:** disconnect the T-Beam from the PCB, flash it, and (without unplugging USB) reseat it on the PCB. Or hold BOOT/IO0 + tap RST to force bootloader, and use a good USB cable.
+`arduino-cli upload` échoue à répétition (`chip stopped responding`, `No serial data received`) avec la CP2104 qui se réénumère pendant l'écriture — **seulement quand la T-Beam est alimentée par le PCB**. Le pic de courant de l'effacement / écriture de la flash fait chuter la tension de l'ESP32. **Solution :** débrancher la T-Beam du PCB, la flasher, puis (sans débrancher l'USB) la remettre sur le PCB. Ou maintenir BOOT/IO0 + appuyer sur RST pour forcer le mode bootloader, et utiliser un bon câble USB.
 
 ---
 
-## 14. Open problems & proposed improvements (future work)
+## 14. Problèmes ouverts et améliorations proposées (travail futur)
 
-| Open problem | Proposed improvement | Connector / note |
+| Problème ouvert | Amélioration proposée | Connecteur / remarque |
 |---|---|---|
-| **LoRa range terrible** (antenna inside the electronics box) | External **433 MHz antenna on the main mast**, high and clear of the box/metal/electronics | T-Beam SX1276 exposes **u.FL/IPEX**; external 433 antennas use **SMA** → need a **u.FL→SMA pigtail** (must be 433 MHz, not 2.4 GHz) |
-| **GPS inconsistencies** (fix intermittent, few sats) | Separate **external active GPS antenna on the deck**, clear sky view, away from LoRa/electronics | NEO-6M input is **u.FL**; active antennas often **SMA** → need adapter; antenna must be **active** (supervisor already enabled in firmware) |
-| **No wind direction & no sail-position sensing → real rudder position unknown** | **2 sensors** (wind direction + sail position) on the **I2C bus via the existing PCB expansion connector** (GPIO21/22). With both, the true rudder position can be derived and the control loop closed | Firmware already reserves I2C; needs a `SensorBus` driver in software |
-| **Little battery space in the box** | Mechanical redesign for a larger/higher-capacity pack (keep voltage above the ESC LVC for the whole mission); account for new sensors + antenna connectors | related to §13.3 |
-| **No rudder position feedback** | Software **WinchTracker** (integrate speed×time) or a real encoder | needed for trustworthy autonomous steering |
-| **No external sensors / no data logging** | Implement Phase 4 (`SensorBus`, I2C) and Phase 7 (SPIFFS/SD logging) | this is the actual *purpose* of the drone |
-| **Autonomous propulsion unused** | Wire the ESC into auto mode (PropulsionAutoMode) for no-wind legs | `AUTO_ESC_*` already forward-biased |
-| **Unit tests broken** | Rewrite `test/test_runner.cpp` for current behavior | see §15 |
+| **Portée LoRa très faible** (antenne dans le boîtier électronique) | **Antenne 433 MHz externe sur le mât principal**, en hauteur, loin du boîtier, du métal et de l'électronique | Le SX1276 de la T-Beam a un connecteur **u.FL/IPEX** ; les antennes 433 externes sont en **SMA** → il faut une **queue de cochon u.FL → SMA** (en 433 MHz, pas 2,4 GHz) |
+| **GPS irrégulier** (position intermittente, peu de satellites) | **Antenne GPS active externe sur le pont**, avec vue dégagée sur le ciel, loin du LoRa et de l'électronique | L'entrée du NEO-6M est en **u.FL** ; les antennes actives sont souvent en **SMA** → adaptateur ; l'antenne doit être **active** (surveillance déjà activée dans le firmware) |
+| **Pas de direction du vent ni de position de la voile → position réelle du safran inconnue** | **2 capteurs** (direction du vent + position de la voile) sur le **bus I2C via le connecteur d'extension existant du PCB** (GPIO21/22). Avec les deux, on peut déduire la vraie position du safran et fermer la boucle de contrôle | Le firmware réserve déjà l'I2C ; il faut écrire un driver `SensorBus` |
+| **Peu de place pour la batterie dans le boîtier** | Revoir la mécanique pour une batterie plus grosse (garder la tension au-dessus de la coupure de l'ESC pendant toute la mission) ; prévoir les nouveaux capteurs et les connecteurs d'antenne | lié au §13.3 |
+| **Pas de retour de position du safran** | **WinchTracker** logiciel (intégrer vitesse × temps) ou un vrai codeur | nécessaire pour une direction autonome fiable |
+| **Pas de capteurs externes ni d'enregistrement des données** | Implémenter la phase 4 (`SensorBus`, I2C) et la phase 7 (enregistrement SPIFFS / SD) | c'est le *vrai but* du drone |
+| **Propulsion autonome inutilisée** | Brancher l'ESC dans le mode auto (PropulsionAutoMode) pour les portions sans vent | `AUTO_ESC_*` déjà orientés vers l'avant |
+| **Tests unitaires cassés** | Réécrire `test/test_runner.cpp` pour le comportement actuel | voir §15 |
 
 ---
 
-## 15. Build, flash, status
+## 15. Compilation, flash, état
 
-### 15.1 Build & flash (`arduino-cli`, FQBN `esp32:esp32:t-beam`)
+### 15.1 Compiler et flasher (`arduino-cli`, FQBN `esp32:esp32:t-beam`)
 
 ```bash
-# paths relative to the project root (folder containing main/)
+# chemins relatifs à la racine du projet (dossier qui contient main/)
 ~/bin/arduino-cli compile --fqbn esp32:esp32:t-beam main
-~/bin/arduino-cli upload  --port /dev/ttyUSB0 --fqbn esp32:esp32:t-beam main          # boat
-~/bin/arduino-cli upload  --port /dev/ttyUSB0 --fqbn esp32:esp32:t-beam transceiver   # ground radio
+~/bin/arduino-cli upload  --port /dev/ttyUSB0 --fqbn esp32:esp32:t-beam main          # bateau
+~/bin/arduino-cli upload  --port /dev/ttyUSB0 --fqbn esp32:esp32:t-beam transceiver   # radio sol
 ```
-- **Libraries:** ESP32 Arduino Core 3.x, `AXP202X_Library` 1.1.2, `TinyGPSPlus` 1.0.3, `LoRa` 0.8.0.
-- **Footprint:** drone firmware ≈ **28 % flash, 7 % RAM** (368 KB / 25 KB). Transceiver ≈ 23 % / 6 %.
-- Identify boards by serial: `ls -l /dev/serial/by-id/` → boat `02126CF1`, transceiver `01C00B54`.
-- **If flashing fails (brownout):** power from a charged LiPo, or BOOT/IO0 + RST, or the "disconnect from PCB, flash, reseat" trick (§13.4).
-- Serial monitor at 115200 (deassert DTR/RTS to avoid holding the ESP32 in reset).
+- **Bibliothèques :** cœur ESP32 Arduino 3.x, `AXP202X_Library` 1.1.2, `TinyGPSPlus` 1.0.3, `LoRa` 0.8.0.
+- **Taille :** firmware du drone ≈ **28 % de la flash, 7 % de la RAM** (368 Ko / 25 Ko). Transceiver ≈ 23 % / 6 %.
+- Identifier les cartes par leur numéro de série : `ls -l /dev/serial/by-id/` → bateau `02126CF1`, transceiver `01C00B54`.
+- **Si le flash échoue (chute de tension) :** alimenter avec une LiPo chargée, ou BOOT/IO0 + RST, ou l'astuce « débrancher du PCB, flasher, remettre » (§13.4).
+- Moniteur série à 115200 bauds (désactiver DTR/RTS pour ne pas bloquer l'ESP32 en reset).
 
-### 15.2 Boot serial signature (healthy)
+### 15.2 Messages au démarrage (carte en bon état)
 ```
-[BAT]  OK  — R2=562k R1=120k, 11dB attenuation
+[BAT]  ADC init GPIO36 attn=2.5dB divider=5.683x gain=2.0047 offset=0.000V -> <tension>V (pin <mV>mV)
 [LORA] OK  — 433 MHz, TX heartbeat 1 Hz
-[ACT]  OK  — sail=1520 rotor=1500 esc=1000
-[GPS ] ... (NO FIX until satellites; LED TIMEPULSE blinks 1 Hz on fix)
+[ACT]  OK  — sail=1520 rotor=1500 esc=1500
+[GPS ] ... (NO FIX tant qu'il n'y a pas de satellites ; la LED TIMEPULSE clignote à 1 Hz quand la position est trouvée)
 ```
 
-### 15.3 Phase status
+### 15.3 État des phases
 
-| Phase | Scope | Status |
+| Phase | Contenu | État |
 |---|---|---|
-| 1 — Manual RC | AXP192, RC interrupts, MCPWM, modes, unified manual + bidirectional motor | ✅ Coded & hardware-tested |
-| 2 — GPS + Navigation | GpsUart, Navigator, MissionManager | ✅ Hardware-tested outdoors (fix acquired) |
-| 3 — LoRa | Heartbeat + commands + transceiver | ✅ Hardware-tested (RSSI −101…−106 dBm) |
-| 5 — Wind estimation | GPS-track + manual override | ✅ Coded, **untested on water** |
-| 6 — Autonomous sailing | navigation.h (Testautoboat), AutoController | ✅ Coded, **untested on water, no unit tests** |
-| 4 — Sensors (I2C) | SensorBus — the drone's actual data purpose | ❌ Not started |
-| 7 — Logging / full mission | SPIFFS/SD, autonomous propulsion, WinchTracker | ❌ Not started |
+| 1 — Radiocommande manuelle | AXP192, interruptions RC, MCPWM, modes, manuel unifié + moteur bidirectionnel | ✅ Codé et testé sur le matériel |
+| 2 — GPS + navigation | GpsUart, Navigator, MissionManager | ✅ Testé en extérieur (position obtenue) |
+| 3 — LoRa | Trame d'état + commandes + transceiver | ✅ Testé sur le matériel (RSSI −101…−106 dBm) |
+| 5 — Estimation du vent | Trace GPS + valeur imposée à la main | ✅ Codé, **non testé sur l'eau** |
+| 6 — Navigation autonome à la voile | navigation.h (Testautoboat), AutoController | ✅ Codé, **non testé sur l'eau, sans tests unitaires** |
+| 4 — Capteurs (I2C) | SensorBus — le vrai but du drone : les données | ❌ Pas commencé |
+| 7 — Enregistrement / mission complète | SPIFFS / SD, propulsion autonome, WinchTracker | ❌ Pas commencé |
 
-**Tests are stale/broken:** `test/test_runner.cpp` predates the `main/src/` reorg, the single-ESC migration, and the Sail/Manual rename (references `esc2Us`, old thresholds, `isEscArmed()`). The historical "106/106 tests pass" milestone no longer builds. Firmware itself compiles/flashes fine.
-
----
-
-## 16. Pre-trial checklist (before putting it on water)
-
-1. **Charge the LiPo** and connect it to the battery holder (never power from header pins). More capacity/voltage helps the LVC issue.
-2. **Program the ESC** with EPRG-3: cell count, LVC, and **bidirectional mode** (or reverse won't work).
-3. **Bench-calibrate** `SAIL_PLUS_US`/`SAIL_MINUS_US` and verify `CH3_CENTER_US`.
-4. Confirm **CH5 mode mapping** on your TX (Failsafe = autonomous!).
-5. **First trial in Manual**, calm water, recovery plan (boat/line). Autonomous has never run on water.
-6. Don't open a serial monitor on the transceiver while the IHM runs.
+**Les tests sont périmés / cassés :** `test/test_runner.cpp` date d'avant la réorganisation en `main/src/`, le passage à un seul ESC et le renommage Sail / Manual (il utilise `esc2Us`, les anciens seuils, `isEscArmed()`). L'ancien jalon « 106/106 tests réussis » ne compile plus. Le firmware lui-même compile et se flashe sans problème.
 
 ---
 
-## 17. Glossary (the codebase mixes EN/FR/ES)
+## 16. Checklist avant l'essai (avant de mettre le bateau à l'eau)
 
-| Term | Meaning |
+1. **Charger la LiPo** et la brancher sur le support de batterie (jamais d'alimentation par les broches du connecteur). Plus de capacité / de tension aide contre la coupure basse tension.
+2. **Programmer l'ESC** avec la carte EPRG-3 : nombre de cellules, coupure basse tension et **mode bidirectionnel** (sinon pas de marche arrière).
+3. **Calibrer au banc** `SAIL_PLUS_US` / `SAIL_MINUS_US` et vérifier `CH3_CENTER_US`.
+4. Vérifier la **correspondance des modes CH5** sur votre émetteur (Failsafe = autonome !).
+5. **Premier essai en Manual**, sur eau calme, avec un plan pour récupérer le bateau (bateau / bout). Le mode autonome n'a jamais tourné sur l'eau.
+6. Ne pas ouvrir de moniteur série sur le transceiver pendant que l'IHM tourne.
+
+---
+
+## 17. Glossaire (le code mélange anglais, français et espagnol)
+
+| Terme | Sens |
 |---|---|
-| **voile** (FR) / vela (ES) | sail |
-| **safran** (FR) | rudder (the winch-driven steering) |
-| **amure** (FR) / amura (ES) / tack | which side the boat sails relative to wind |
-| **lofer / orzar** | luff up (turn toward the wind) |
-| **abattre / arribar** | bear away (turn away from the wind) |
-| **empannage / gybe** | turning the stern through the wind (avoided by the algorithm) |
-| **près / upwind** | sailing toward the wind (forbidden zone ±45°) |
-| **portant / downwind** | sailing away from the wind (forbidden zone ±20°) |
-| **cross-track** | lateral deviation from the start→waypoint line (corridor) |
-| **winch / treuil** | the multi-turn positional servo driving the rudder |
-| **IHM** | Interface Homme-Machine = the ground-station web UI |
-| **heartbeat** | the 1 Hz JSON telemetry packet boat→ground |
+| **voile** (FR) / vela (ES) / sail (EN) | voile |
+| **safran** (FR) / rudder (EN) | safran (la direction commandée par le treuil) |
+| **amure** (FR) / amura (ES) / tack (EN) | côté par lequel le bateau reçoit le vent |
+| **lofer** / orzar (ES) / luff up (EN) | se rapprocher du vent |
+| **abattre** / arribar (ES) / bear away (EN) | s'éloigner du vent |
+| **empannage** / gybe (EN) | faire passer l'arrière du bateau dans le vent (évité par l'algorithme) |
+| **près** / upwind (EN) | naviguer face au vent (zone interdite ±45°) |
+| **portant** / downwind (EN) | naviguer vent arrière (zone interdite ±20°) |
+| **cross-track** | écart latéral par rapport à la ligne départ → waypoint (couloir) |
+| **treuil** / winch (EN) | le servo multi-tours en position qui commande le safran |
+| **IHM** | Interface Homme-Machine = l'interface web de la station sol |
+| **heartbeat** | la trame d'état JSON envoyée à 1 Hz du bateau vers le sol |
 
 ---
 
-## 18. Document map (where to read more)
+## 18. Où lire plus de détails
 
-- **`CLAUDE.md`** (project root) — long-form chronological dev log + reference (most detailed history; some sections predate the latest changes).
-- **`docs/informe_proyecto_es.tex` / `.pdf`** — full technical report in **Spanish** (includes a usage guide for the next group, Linux/Windows IHM setup, problems & improvements).
-- **`docs/rapport_projet_fr.tex` / `.pdf`** — **French** translation of the Spanish report.
-- **`docs/rapport_projet.tex`** — older French report (v2), partly superseded.
-- **`README.md`** — build/usage; somewhat stale vs current firmware (still mentions dual ESC / old mode names in places).
+- **`docs/informe_proyecto_es.tex` / `.pdf`** — rapport technique complet en **espagnol** (avec un guide d'utilisation pour le groupe suivant, l'installation de l'IHM sous Linux / Windows, les problèmes et améliorations).
+- **`docs/rapport_projet_fr.tex` / `.pdf`** — traduction **française** du rapport espagnol.
+- **`docs/rapport_projet.tex`** — ancien rapport en français (v2), en partie dépassé.
+- **`README.md`** — compilation et utilisation ; en partie ancien par rapport au firmware actuel (mentionne encore deux ESC et les anciens noms de modes par endroits).
+- **`02.Electronique/rapport_lecture_batterie_adc.pdf`** (Drive) — correction de la lecture de la tension batterie.
 
-> When docs and code disagree, **the code is authoritative.** Recent code changes (bidirectional motor, unified manual mode, navigation upgrade, moved folder layout) may not be reflected everywhere in prose.
+> Quand la documentation et le code ne sont pas d'accord, **c'est le code qui fait foi.** Les changements récents du code (moteur bidirectionnel, mode manuel unifié, amélioration de la navigation, nouvelle organisation des dossiers) ne sont peut-être pas repris partout dans le texte.
