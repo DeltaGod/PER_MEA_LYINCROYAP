@@ -28,7 +28,7 @@ void DroneApp::begin() {
 
     // 2. Battery ADC: set attenuation before first read
     battery_.begin();
-    Serial.println("[BAT]  OK  — R2=562k R1=120k, 11dB attenuation");
+    Serial.println("[BAT]  OK  — GPIO36 divider 562k/120k, 2.5dB, calibrated");
 
     // 3. RC receiver: attaches interrupts on CH2/CH3/CH4/CH5
     rc_.begin();
