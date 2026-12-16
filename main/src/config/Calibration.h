@@ -68,4 +68,23 @@ static constexpr uint16_t AUTO_ESC_MIN_US    = 1600;
 static constexpr uint16_t AUTO_ESC_CRUISE_US = 1700;
 static constexpr uint16_t AUTO_ESC_MAX_US    = 1850;
 
+// ---- Battery ADC (GPIO36, divider 562k/120k) ----
+// Bench calibration: measure the pack with a multimeter, read "raw=" in the
+// [BAT] debug log, then set  GAIN = V_multimeter / V_raw  (with OFFSET = 0).
+// For a two-point calibration (two pack voltages A and B):
+//   GAIN = (Vm_A - Vm_B) / (Vraw_A - Vraw_B) ; OFFSET = Vm_A - GAIN × Vraw_A
+// Bench 2026-10-14: at 11 dB the ADC read 745–785 mV for the same ~7.47 V pack
+// while the multimeter read ~0.65 V on the pin → ADC moved to 2.5 dB.
+// At 2.5 dB: 7.46 V multimeter -> pin=654.8mV (avg, matches multimeter on pin)
+// raw (gain 1) = 3.7212 V → GAIN = 7.46 / 3.7212 = 2.0047.
+// Real divider ratio ≈ 11.39 instead of 5.68 (R6 probably 56k instead of 120k).
+// Recalibrate with  GAIN_new = GAIN_old × (V_multimeter / V_raw)
+// Offset kept at 0: the value read with the battery unplugged is the ADC floor.
+static constexpr float BAT_CAL_GAIN     = 2.0047f;
+static constexpr float BAT_CAL_OFFSET_V = 0.0f;
+// Low-pass filter on the battery reading (sampled at 4 Hz):
+// 0.1 → time constant ≈ 2.5 s. Lower = smoother but slower.
+// (0.25 let ±0.1 V noise spikes through at 2.5 dB attenuation)
+static constexpr float BAT_FILTER_ALPHA = 0.1f;
+
 } // namespace Calibration

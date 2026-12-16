@@ -1,154 +1,156 @@
-# Dron à Voile — Firmware (Post-Claude)
+# Voilier autonome MEA — Firmware
 
-Firmware for an autonomous wind-powered surface drone based on the LilyGO T-Beam V1.1 (ESP32).  
-The drone collects scientific measurements at GPS waypoints using wind propulsion, with a propeller-based fallback for calm conditions.
+Firmware d'un drone de surface autonome propulsé par le vent, basé sur la carte LilyGO T-Beam V1.1 (ESP32).  
+Le drone relève des mesures scientifiques à des waypoints GPS en utilisant le vent, avec une propulsion par hélice en secours quand il n'y a pas assez de vent.
 
----
-
-## Physical Concept
-
-The hull carries a **freely-rotating wing-profile sail** on a vertical axis. Because of its aerodynamic shape the sail always self-aligns so the wind arrives at roughly 45° to the drone's centerline — no active sail-angle control is needed for basic propulsion.
-
-**Heading control** is achieved by two actuators working together:
-
-| Actuator | How it controls the boat |
-|---|---|
-| **Aileron servo** (sail trailing edge) | Binary ±10° flap deflection creates a lateral force that pushes the hull to port or starboard, effectively choosing which tack the boat sails on |
-| **Rotor/rudder winch** (stern) | Continuous multi-turn winch connected to a rotor that acts as a rudder — deviation from 1500 µs sets rotation speed and direction, steering the heading |
-
-When wind is insufficient, **two ESCs with differential thrust** take over for direct propeller propulsion and steering.
-
-Wind direction is never measured directly — it is **estimated from GPS track history** across two tack headings (Phase 5).
+> **Attention :** certaines parties de ce README datent d'avant le PCB V2 (brochage, deux ESC, noms des modes). En cas de doute, `AI_CONTEXT.md` et le code (`main/src/config/BoardConfig.h`) font foi.
 
 ---
 
-## Hardware
+## Principe physique
 
-| Component | Details |
+La coque porte une **voile à profil d'aile, libre en rotation** sur un axe vertical. Grâce à sa forme aérodynamique, la voile s'aligne toute seule : le vent arrive toujours à environ 45° de l'axe du bateau. Aucun réglage actif de l'angle de voile n'est nécessaire pour la propulsion de base.
+
+**Le cap** est contrôlé par deux actionneurs qui travaillent ensemble :
+
+| Actionneur | Comment il dirige le bateau |
 |---|---|
-| **MCU board** | LilyGO T-Beam V1.1 — ESP32 WROVER + u-blox NEO-6M GPS + SX1276 LoRa 433 MHz + AXP192 PMIC |
-| **Custom PCB** | PCB V2 (KiCad 9.0) — NPN 3.3→5V level shifters on PWM outputs, Pololu step-down 5V rail, screw terminals for ESCs/servos |
-| **Sail servo** | Futaba S3003 — aileron at trailing edge of sail, binary ±10° deflection only (center = 1520 µs) |
-| **Rotor servo** | Graupner Regatta ECO II (model 5176) — **winch servo**, 6 full rotations, controls yaw via rotor/rudder linkage |
-| **ESCs** | Pro-Tronik Black Fet ×2 (BF30A or BF45A) — differential thrust steering, must be programmed with EPRG-3 card for correct LiPo cell count |
-| **RC system** | Pro-Tronik PTR-6A transmitter + R8X 8ch receiver, 2.4 GHz FHSS |
-| **Battery** | 3S–4S LiPo — required for GPS warm start (without it, cold start on every power cycle adds ~2 min to fix acquisition) |
+| **Servo d'aileron** (bord de fuite de la voile) | Un braquage binaire de ±10° crée une force latérale qui pousse la coque à bâbord ou à tribord : il choisit l'amure du bateau |
+| **Treuil du rotor/safran** (arrière) | Treuil multi-tours relié à un rotor qui sert de safran — l'écart par rapport à 1500 µs fixe la vitesse et le sens de rotation, donc le cap |
 
-### Pin mapping
+Quand le vent est insuffisant, **deux ESC en poussée différentielle** prennent le relais pour propulser et diriger le bateau à l'hélice.
 
-| Signal | GPIO | Notes |
+La direction du vent n'est jamais mesurée directement : elle est **estimée à partir de l'historique de la trace GPS** sur deux amures (phase 5).
+
+---
+
+## Matériel
+
+| Composant | Détails |
+|---|---|
+| **Carte principale** | LilyGO T-Beam V1.1 — ESP32 WROVER + GPS u-blox NEO-6M + LoRa SX1276 433 MHz + gestion d'alimentation AXP192 |
+| **PCB maison** | PCB V2 (KiCad 9.0) — adaptateurs de niveau NPN 3,3 → 5 V sur les sorties PWM, régulateur abaisseur Pololu 5 V, borniers à vis pour les ESC et servos |
+| **Servo de voile** | Futaba S3003 — aileron au bord de fuite de la voile, braquage binaire ±10° uniquement (centre = 1520 µs) |
+| **Servo du rotor** | Graupner Regatta ECO II (modèle 5176) — **servo treuil**, 6 tours complets, contrôle le cap par la liaison rotor/safran |
+| **ESC** | Pro-Tronik Black Fet ×2 (BF30A ou BF45A) — direction par poussée différentielle, à programmer avec la carte EPRG-3 pour le bon nombre de cellules LiPo |
+| **Radiocommande** | Émetteur Pro-Tronik PTR-6A + récepteur R8X 8 voies, 2,4 GHz FHSS |
+| **Batterie** | LiPo 3S–4S — nécessaire au démarrage à chaud du GPS (sans elle, démarrage à froid à chaque mise sous tension, environ 2 min de plus pour avoir la position) |
+
+### Brochage
+
+| Signal | GPIO | Remarques |
 |---|---|---|
-| RC CH2 (sail toggle) | 13 | Interrupt PWM input |
-| RC CH3 (throttle) | 22 | Shared with AXP192 SCL — OK after `Wire.end()` |
-| RC CH4 (rotor / differential) | 21 | Shared with AXP192 SDA — OK after `Wire.end()` |
-| RC CH5 (mode selector) | 4 | 3-position switch |
-| RC CH6 (reserved) | 23 | Conflicts with LoRa RST — LoRa driver skips hardware reset, no issue in practice |
-| Sail servo PWM | 2 | MCPWM Timer 0A |
-| Rotor winch PWM | 25 | MCPWM Timer 0B |
-| ESC 1 PWM | 32 | MCPWM Timer 1A |
-| ESC 2 PWM | 33 | MCPWM Timer 1B |
-| Battery ADC | 15 | ADC2_CH3 — external divider R1=560 kΩ R2=120 kΩ |
-| GPS RX (GPS→ESP32) | 34 | Serial1, input-only |
-| GPS TX (ESP32→GPS) | 12 | Serial1 |
+| RC CH2 (bascule de voile) | 13 | Entrée PWM sur interruption |
+| RC CH3 (gaz) | 22 | Partagée avec SCL de l'AXP192 — OK après `Wire.end()` |
+| RC CH4 (rotor / différentiel) | 21 | Partagée avec SDA de l'AXP192 — OK après `Wire.end()` |
+| RC CH5 (choix du mode) | 4 | Interrupteur 3 positions |
+| RC CH6 (réservé) | 23 | En conflit avec le RST du LoRa — le driver LoRa n'utilise pas le reset matériel, pas de problème en pratique |
+| PWM servo de voile | 2 | MCPWM Timer 0A |
+| PWM treuil du rotor | 25 | MCPWM Timer 0B |
+| PWM ESC 1 | 32 | MCPWM Timer 1A |
+| PWM ESC 2 | 33 | MCPWM Timer 1B |
+| ADC batterie | 36 | ADC1_CH0 (SVP), entrée seule — pont diviseur externe R5 = 562 kΩ / R6 = 120 kΩ sur le schéma, **rapport réel mesuré ≈ 11,4** (voir *Lecture de la tension batterie*) |
+| GPS RX (GPS → ESP32) | 34 | Serial1, entrée seule |
+| GPS TX (ESP32 → GPS) | 12 | Serial1 |
 | LoRa SCK/MISO/MOSI/CS | 5/19/27/18 | SPI HSPI |
-| LoRa DIO0 | 26 | RX/TX done interrupt (polling used — not strictly required) |
+| LoRa DIO0 | 26 | Interruption fin RX/TX (lecture par scrutation — pas indispensable) |
 
 ---
 
-## Software Architecture
+## Architecture logicielle
 
-Single-core event loop (no RTOS), layered OOP. All source lives under `main/src/`.
+Boucle d'événements sur un seul cœur (pas de RTOS), programmation objet en couches. Tout le code source est dans `main/src/`.
 
 ```
 main.ino
-  └── DroneApp          (orchestrator — software scheduler)
+  └── DroneApp          (chef d'orchestre — ordonnanceur logiciel)
         ├── DRIVERS
-        │     ├── AxpPower        — AXP192 init: enables GPS/LoRa/3.3V rails, then Wire.end()
-        │     ├── RcReceiver      — 5-channel interrupt PWM, ISR-safe portMUX, 100 ms timeout
-        │     ├── McpwmActuators  — MCPWM output (sail, rotor, ESC1, ESC2), slew rate limiting
-        │     ├── GpsUart         — Serial1, TinyGPSPlus NMEA parser, drained every loop()
-        │     ├── LoRaRadio       — SX1276 SPI driver, 433 MHz, blocking TX, polling RX
-        │     └── BatteryAdc      — analogReadMilliVolts(), 11 dB attenuation, divider ratio 5.67×
+        │     ├── AxpPower        — init AXP192 : active les alimentations GPS/LoRa/3,3 V, puis Wire.end()
+        │     ├── RcReceiver      — 5 voies PWM sur interruption, portMUX sûr en ISR, délai de perte 100 ms
+        │     ├── McpwmActuators  — sorties MCPWM (voile, rotor, ESC1, ESC2), limitation de vitesse de variation
+        │     ├── GpsUart         — Serial1, analyseur NMEA TinyGPSPlus, vidé à chaque loop()
+        │     ├── LoRaRadio       — driver SPI SX1276, 433 MHz, émission bloquante, réception par scrutation
+        │     └── BatteryAdc      — GPIO36, atténuation 2,5 dB, 16 mesures (moyenne sans extrêmes), gain 2,0047, filtre passe-bas α = 0,1
         ├── COMM
-        │     └── LoRaComm        — JSON heartbeat TX 1 Hz + command dispatcher
+        │     └── LoRaComm        — trame d'état JSON émise à 1 Hz + traitement des commandes
         ├── CONTROL
-        │     ├── ModeManager     — CH5 pulse → ControlMode enum
-        │     └── ManualController— RC → ActuatorCommand: binary sail, winch pass-through,
-        │                           ESC arming (2 s hold at ≤1050 µs), differential thrust
+        │     ├── ModeManager     — impulsion CH5 → mode de contrôle (ControlMode)
+        │     └── ManualController— RC → commande des actionneurs : voile binaire, treuil en direct,
+        │                           armement ESC (2 s à ≤ 1050 µs), poussée différentielle
         └── NAVIGATION
-              ├── Navigator       — haversine distance + bearing (namespace, no state)
-              ├── MissionPlan     — data struct: Waypoint[16], count, MissionMode
-              └── MissionManager  — state machine: Idle → Running → Returning → Complete
+              ├── Navigator       — distance et cap par la formule de haversine (sans état)
+              ├── MissionPlan     — structure de données : Waypoint[16], nombre, MissionMode
+              └── MissionManager  — machine à états : Idle → Running → Returning → Complete
 ```
 
-### Update timing
+### Cadence des tâches
 
-| Task | Period | Notes |
+| Tâche | Période | Remarques |
 |---|---|---|
-| GPS drain | Every loop | `gps_.update()` — must not be rate-limited |
-| LoRa RX poll | Every loop | `lora_.update()` — non-blocking `parsePacket()` |
-| Control loop | 20 ms | RC read → mode decode → actuator write |
-| Battery sample | 250 ms | |
-| LoRa heartbeat TX | 1000 ms | Blocks loop ~450 ms during TX at SF7/BW125 |
-| Debug serial print | 200 ms | 5 Hz — readable on serial monitor |
+| Lecture GPS | À chaque boucle | `gps_.update()` — ne doit pas être ralentie |
+| Réception LoRa | À chaque boucle | `lora_.update()` — `parsePacket()` non bloquant |
+| Boucle de contrôle | 20 ms | lecture RC → décodage du mode → commande des actionneurs |
+| Mesure batterie | 250 ms | |
+| Émission de la trame d'état LoRa | 1000 ms | Bloque la boucle environ 450 ms pendant l'émission en SF7/BW125 |
+| Affichage série de débogage | 200 ms | 5 Hz — lisible sur le moniteur série |
 
 ---
 
-## Control Modes (CH5)
+## Modes de contrôle (CH5)
 
-| CH5 pulse | Mode | Behaviour |
+| Impulsion CH5 | Mode | Comportement |
 |---|---|---|
-| < 1000 µs | **Automatic** | GPS waypoint navigation — MissionManager active |
-| 1400–1600 µs | **ManualServo** | CH2 → sail toggle (±10°), CH4 → rotor winch direct |
-| > 1800 µs | **ManualProp** | CH3 → throttle, CH4 → differential ESC steering |
-| 0 (signal lost) | **Failsafe** | All actuators to safe neutral |
+| < 1000 µs | **Automatique** | Navigation par waypoints GPS — MissionManager actif |
+| 1400–1600 µs | **ManualServo** | CH2 → bascule de voile (±10°), CH4 → treuil du rotor en direct |
+| > 1800 µs | **ManualProp** | CH3 → gaz, CH4 → direction par ESC différentiels |
+| 0 (signal perdu) | **Sécurité** | Tous les actionneurs au neutre |
 
-### Actuator command ranges
+### Plages de commande des actionneurs
 
-| Actuator | Stop / neutral | Range | Notes |
+| Actionneur | Arrêt / neutre | Plage | Remarques |
 |---|---|---|---|
-| Sail servo | 1520 µs | 1465 / 1575 µs | Binary only — no intermediate positions |
-| Rotor winch | 1500 µs | 1000–2000 µs | Deviation from 1500 sets speed & direction |
-| ESC 1 & 2 | 1000 µs | 1000–2000 µs | Must arm first; slew limited to 30 µs/tick |
+| Servo de voile | 1520 µs | 1465 / 1575 µs | Binaire uniquement — pas de position intermédiaire |
+| Treuil du rotor | 1500 µs | 1000–2000 µs | L'écart à 1500 fixe la vitesse et le sens |
+| ESC 1 et 2 | 1000 µs | 1000–2000 µs | Armement obligatoire ; variation limitée à 30 µs par cycle |
 
-### ESC arming sequence (ManualProp mode)
+### Séquence d'armement des ESC (mode ManualProp)
 
-Hold CH3 (throttle) at ≤ 1050 µs for 2 continuous seconds. Serial prints `[hold throttle low to ARM]` during countdown. Arming state is cleared on any mode switch — re-arming required each time ManualProp is entered.
+Maintenir CH3 (gaz) à ≤ 1050 µs pendant 2 secondes de suite. Le moniteur série affiche `[hold throttle low to ARM]` pendant le compte à rebours. L'armement est annulé à chaque changement de mode : il faut réarmer à chaque retour en ManualProp.
 
 ---
 
-## Mission System
+## Système de mission
 
-Missions are loaded at runtime via LoRa command. Nothing is hardcoded.
+Les missions sont chargées pendant le fonctionnement par commande LoRa. Rien n'est écrit en dur.
 
 ```
 loadMission(plan)  →  start()  →  Running
                                      │
-                    Circuit: loop indefinitely ◄──────┐
-                    Linear:  advance waypoints ──(end)─┘
-                                     │ last waypoint reached (Linear)
+                    Circuit : boucle sans fin ◄──────┐
+                    Linéaire : waypoint suivant ─(fin)┘
+                                     │ dernier waypoint atteint (Linéaire)
                                      ▼
-                                 Returning  ←── emergencyReturn() from any state
-                                     │ arrived at home point
+                                 Returning  ←── emergencyReturn() depuis n'importe quel état
+                                     │ arrivé au point de départ
                                      ▼
                                   Complete
 ```
 
-- **MissionPlan**: up to 16 `Waypoint` structs `{lat, lon, radiusM}` + `MissionMode`
-- **Home point**: set independently via `setHome(lat, lon)` over LoRa — survives mission reloads
-- **Arrival detection**: `Navigator::distanceM() ≤ waypoint.radiusM` (default 10 m; home uses 15 m)
-- **Emergency return**: `emergencyReturn()` via LoRa command — bypasses remaining waypoints, navigates directly to home
+- **MissionPlan** : jusqu'à 16 structures `Waypoint` `{lat, lon, radiusM}` + `MissionMode`
+- **Point de départ (home)** : défini séparément par `setHome(lat, lon)` via LoRa — conservé quand on recharge une mission
+- **Détection d'arrivée** : `Navigator::distanceM() ≤ waypoint.radiusM` (10 m par défaut ; 15 m pour le point de départ)
+- **Retour d'urgence** : `emergencyReturn()` par commande LoRa — saute les waypoints restants et rentre directement au point de départ
 
 ---
 
-## LoRa Communication
+## Communication LoRa
 
-The drone transmits a JSON heartbeat every 1 second and listens for commands at all times.  
-A second T-Beam running `transceiver/transceiver.ino` acts as the ground station, bridging USB serial to LoRa.
+Le drone émet une trame d'état JSON toutes les secondes et écoute les commandes en permanence.  
+Une seconde T-Beam avec `transceiver/transceiver.ino` sert de station sol et fait le lien entre le port USB et le LoRa.
 
-**Radio config:** 433 MHz, default spreading factor (SF7), bandwidth 125 kHz, coding rate 4/5.
+**Réglages radio :** 433 MHz, facteur d'étalement par défaut (SF7), bande passante 125 kHz, taux de codage 4/5.
 
-### Heartbeat (drone → ground, 1 Hz)
+### Trame d'état (drone → sol, 1 Hz)
 
 ```json
 {
@@ -167,46 +169,46 @@ A second T-Beam running `transceiver/transceiver.ino` acts as the ground station
 }
 ```
 
-Mode strings: Failsafe/Manual → `"standby"` | Auto+Idle/Complete → `"route-ready"` | Auto+Running/Returning → `"navigate"`.
+Valeurs de `mode` : Sécurité/Manuel → `"standby"` | Auto + Idle/Complete → `"route-ready"` | Auto + Running/Returning → `"navigate"`.
 
-### Commands (ground → drone)
+### Commandes (sol → drone)
 
-| Command JSON | Effect |
+| Commande JSON | Effet |
 |---|---|
-| `{"origin":"server","type":"command","message":{"navigate":true}}` | Start mission |
-| `{"origin":"server","type":"command","message":{"stop":true}}` | Stop mission |
-| `{"origin":"server","type":"command","message":{"restart":true}}` | Reboot drone |
-| `{"origin":"server","type":"command","message":{"home":{"lat":48.38,"lon":-4.49}}}` | Set home point |
-| `{"origin":"server","type":"command","message":{"wind-command":{"value":225}}}` | Set wind direction (Phase 5) |
-| `{"origin":"server","type":"command","message":{"wind-observation":true}}` | Start wind observation (Phase 5) |
-| `{"origin":"server","type":"command","message":{"waypoints":{"number":2,"points":"48.38,-4.49,48.39,-4.50"}}}` | Load waypoints |
+| `{"origin":"server","type":"command","message":{"navigate":true}}` | Démarrer la mission |
+| `{"origin":"server","type":"command","message":{"stop":true}}` | Arrêter la mission |
+| `{"origin":"server","type":"command","message":{"restart":true}}` | Redémarrer le drone |
+| `{"origin":"server","type":"command","message":{"home":{"lat":48.38,"lon":-4.49}}}` | Définir le point de départ |
+| `{"origin":"server","type":"command","message":{"wind-command":{"value":225}}}` | Imposer la direction du vent (phase 5) |
+| `{"origin":"server","type":"command","message":{"wind-observation":true}}` | Lancer l'observation du vent (phase 5) |
+| `{"origin":"server","type":"command","message":{"waypoints":{"number":2,"points":"48.38,-4.49,48.39,-4.50"}}}` | Charger des waypoints |
 
-### Ground station transceiver
+### Station sol (transceiver)
 
-Flash `transceiver/transceiver.ino` onto a second T-Beam. Connect to PC via USB at 115200 baud.  
-Type shorthand commands in any serial monitor — the transceiver wraps them in the correct JSON and forwards via LoRa:
+Flasher `transceiver/transceiver.ino` sur une seconde T-Beam. La brancher au PC en USB à 115200 bauds.  
+Taper les commandes courtes dans n'importe quel moniteur série — le transceiver les met au bon format JSON et les envoie en LoRa :
 
 ```
-navigate                      → start mission
-stop                          → stop mission
-restart                       → reboot drone
-wind-obs                      → start wind observation
-wind 225                      → set wind direction to 225°
-home 48.380000,-4.490000      → set home point
-wpt 48.380,-4.490,48.381,-4.491   → load 2 waypoints (Linear mode)
-{...raw JSON...}              → pass through unchanged (for scripting)
+navigate                      → démarrer la mission
+stop                          → arrêter la mission
+restart                       → redémarrer le drone
+wind-obs                      → lancer l'observation du vent
+wind 225                      → imposer un vent de 225°
+home 48.380000,-4.490000      → définir le point de départ
+wpt 48.380,-4.490,48.381,-4.491   → charger 2 waypoints (mode Linéaire)
+{...JSON brut...}             → envoyé tel quel (pour les scripts)
 ```
 
-Received heartbeats are printed as:
+Les trames d'état reçues s'affichent ainsi :
 ```
 [RX rssi=-52] {"origin":"boat","type":"info","message":{...}}
 ```
 
 ---
 
-## Serial Monitor Output
+## Affichage sur le moniteur série
 
-At 115200 baud, 5 Hz:
+À 115200 bauds, 5 Hz :
 
 ```
 [SAIL    ] CH2=1500 CH3=1500 CH4=1500 CH5=1490 CH6=   0 | sail=1520 rotor=1500 esc1=1000 esc2=1000 | bat=12.54V
@@ -214,18 +216,18 @@ At 115200 baud, 5 Hz:
 [LORA] tx=42  rxRssi=-52
 ```
 
-When in Automatic mode, a fourth line is added:
+En mode Automatique, une quatrième ligne s'ajoute :
 ```
 [MISN ] RUNNING  LINEAR  wp=2/5 target=(48.381000,-4.492000 r=10m) dist=47m brg=213°
 ```
 
-When GPS has no fix:
+Quand le GPS n'a pas de position :
 ```
 [GPS ] NO FIX  visible=9  chars=35280  badCRC=0
        last: $GPGSV,3,1,09,02,45,185,40,...
 ```
 
-When LoRa receives a command, it prints immediately:
+Quand le LoRa reçoit une commande, elle s'affiche tout de suite :
 ```
 [LORA] RX rssi=-52  {"origin":"server","type":"command","message":{"navigate":true}}
 [LORA] CMD: navigate → startMission
@@ -233,38 +235,38 @@ When LoRa receives a command, it prints immediately:
 
 ---
 
-## Building
+## Compilation
 
-Requires the **ESP32 Arduino core** (esp32:esp32 3.x) and these libraries:
+Nécessite le **cœur ESP32 pour Arduino** (esp32:esp32 3.x) et ces bibliothèques :
 
 - `AXP202X_Library` 1.1.2
 - `TinyGPSPlus` 1.0.3
 - `LoRa` 0.8.0
 
-### Command-line (arduino-cli)
+### En ligne de commande (arduino-cli)
 
 ```bash
-# Drone firmware
+# Firmware du drone
 ~/bin/arduino-cli compile --fqbn esp32:esp32:t-beam \
-  /path/to/Informatica/Post-Claude/main
+  /chemin/vers/PER_MEA_LYINCROYAP/main
 
-# Ground station transceiver
+# Station sol (transceiver)
 ~/bin/arduino-cli compile --fqbn esp32:esp32:t-beam \
-  /path/to/Informatica/Post-Claude/transceiver
+  /chemin/vers/PER_MEA_LYINCROYAP/transceiver
 
-# Flash (adjust port as needed)
+# Flasher (adapter le port)
 ~/bin/arduino-cli upload --port /dev/ttyUSB0 --fqbn esp32:esp32:t-beam \
-  /path/to/Informatica/Post-Claude/main
+  /chemin/vers/PER_MEA_LYINCROYAP/main
 ```
 
-Last successful build: **359 KB flash (27%), 25 KB RAM (7%)** — drone firmware.  
-Transceiver: **302 KB flash (23%), 21 KB RAM (6%)**.
+Dernière compilation réussie : **359 Ko de flash (27 %), 25 Ko de RAM (7 %)** — firmware du drone.  
+Transceiver : **302 Ko de flash (23 %), 21 Ko de RAM (6 %)**.
 
 ### Arduino IDE
 
-Open `main/main.ino` (drone) or `transceiver/transceiver.ino` (ground station) in Arduino IDE 2.x, select board **T-Beam**, port, and Upload.
+Ouvrir `main/main.ino` (drone) ou `transceiver/transceiver.ino` (station sol) dans Arduino IDE 2.x, choisir la carte **T-Beam** et le port, puis Téléverser.
 
-### Serial monitoring (Linux, no IDE)
+### Lire le port série (Linux, sans IDE)
 
 ```bash
 python3 -m venv /tmp/venv && /tmp/venv/bin/pip install pyserial -q
@@ -280,13 +282,13 @@ while True:
 "
 ```
 
-> **Note:** Opening the port with DTR/RTS asserted holds the ESP32 in reset. Use `dsrdtr=False` and explicitly deassert `dtr`/`rts` after opening, as shown above.
+> **Remarque :** ouvrir le port avec DTR/RTS actifs bloque l'ESP32 en reset. Utiliser `dsrdtr=False` puis désactiver `dtr`/`rts` après l'ouverture, comme ci-dessus.
 
 ---
 
-## Native Unit Tests
+## Tests unitaires sur PC
 
-Logic tests run on the host (no hardware needed):
+Les tests de la logique tournent sur l'ordinateur (pas besoin de la carte) :
 
 ```bash
 cd test
@@ -295,58 +297,80 @@ cmake .. && make
 ./test_runner
 ```
 
-Currently covers ModeManager and ManualController: **106 tests, all passing**.
+Ils couvrent ModeManager et ManualController : **106 tests, tous réussis**.
 
 ---
 
-## Implementation Status
+## Avancement
 
-| Phase | Scope | Status |
+| Phase | Contenu | État |
 |---|---|---|
-| 1 — Manual RC | AXP192, RC 5-ch interrupts, MCPWM actuators, mode switching, ESC arming | ✅ Complete — 106 tests pass |
-| 2 — GPS | GpsUart driver (TinyGPSPlus), position displayed on serial | ✅ Complete — hardware tested |
-| 2b — Navigation | Navigator (haversine), MissionPlan, MissionManager state machine | ✅ Complete |
-| 3 — LoRa | SX1276 TX heartbeat (1 Hz JSON) + RX command parsing + transceiver sketch | ✅ Complete — hardware tested |
-| 4 — Sensors | I2C sensor bus (pins TBD — not GPIO21/22), sample collection | 🔲 Not started |
-| 5 — Wind estimator | GPS-track-based wind direction estimation, 2-tack method | 🔲 Not started |
-| 6 — Autonomous sailing | SailAutoMode, PropulsionAutoMode, WinchTracker | 🔲 Not started |
-| 7 — Full mission | Load waypoints via LoRa, log to SPIFFS, full water test | 🔲 Not started |
+| 1 — Radiocommande manuelle | AXP192, 5 voies RC sur interruption, actionneurs MCPWM, changement de mode, armement des ESC | ✅ Terminé — 106 tests réussis |
+| 2 — GPS | Driver GpsUart (TinyGPSPlus), position affichée sur le port série | ✅ Terminé — testé sur la carte |
+| 2b — Navigation | Navigator (haversine), MissionPlan, machine à états MissionManager | ✅ Terminé |
+| 3 — LoRa | Trame d'état JSON à 1 Hz + réception des commandes + programme du transceiver | ✅ Terminé — testé sur la carte |
+| 4 — Capteurs | Bus I2C des capteurs (broches à définir — pas GPIO21/22), collecte des mesures | 🔲 Pas commencé |
+| 5 — Estimation du vent | Direction du vent estimée à partir de la trace GPS, méthode des 2 amures | 🔲 Pas commencé |
+| 6 — Navigation à la voile autonome | SailAutoMode, PropulsionAutoMode, WinchTracker | 🔲 Pas commencé |
+| 7 — Mission complète | Waypoints chargés par LoRa, enregistrement dans la SPIFFS, essai complet sur l'eau | 🔲 Pas commencé |
 
 ---
 
-## Known Hardware Issues
+## Lecture de la tension batterie (batterie principale 2S)
 
-| Issue | Impact | Resolution |
+Mis à jour après la correction d'octobre–novembre 2026. Explication complète : `02.Electronique/rapport_lecture_batterie_adc.pdf` sur le Drive.
+
+| Élément | Valeur |
+|---|---|
+| Broche | GPIO36 (ADC1_CH0) |
+| Pont diviseur | 562 kΩ / 120 kΩ sur le schéma (rapport 5,68), mais le **rapport réel mesuré sur la carte est ≈ 11,4** (R6 n'est probablement pas une 120 kΩ) |
+| Atténuation de l'ADC | **2,5 dB** (avant : 11 dB, qui lisait 733 à 785 mV au lieu de 0,65 V et dérivait) |
+| Plage utilisable en 2,5 dB | environ 100 à 1250 mV sur la broche, soit **jusqu'à environ 13 V de batterie** avec le pont réel. Au-delà, la lecture sature (le journal affiche `WARN: pin > 1250mV`) |
+| Filtrage | 16 mesures par lecture, moyenne sans les extrêmes, puis filtre passe-bas α = 0,1 (≈ 2,5 s) |
+| Calibration | `Calibration::BAT_CAL_GAIN = 2.0047`, décalage 0 (`main/src/config/Calibration.h`) |
+| Résultat au banc | Batterie à 7,46 V (multimètre) → broche ≈ 0,65 V ± 4 mV → environ 7,2 à 7,4 V affichés dans `bat` |
+
+**Refaire la calibration** (par exemple après un changement de résistance ou de carte) : mesurer la batterie au multimètre, lire `raw=` dans le message `[BAT]` du port série (toutes les 5 s environ), puis régler
+`GAIN_nouveau = GAIN_ancien × (V_multimètre / V_raw)`.
+
+**Ne pas brancher la batterie de propulsion 4S (16,8 V pleine) sur ce pont :** la broche verrait environ 1,47 V, au-dessus de la plage du 2,5 dB. Pour mesurer une 4S, passer en 6 dB (≈ 150 à 1750 mV) ou en 11 dB, puis refaire la calibration. La 4S n'alimente que les ESC et le moteur ; seule la masse est commune avec la batterie principale.
+
+---
+
+## Problèmes matériels connus
+
+| Problème | Conséquence | Solution |
 |---|---|---|
-| GPIO23 shared by LoRa RST and RC CH6 | CH6 and hardware LoRa reset cannot both be active | Solved: LoRa driver skips RST (passes -1) — SX1276 inits reliably without it |
-| GPS requires LiPo battery for warm starts | Without battery, cold start on every power cycle (~2 min to fix outdoors) | Install LiPo before field testing |
-| ESC LiPo cell count requires EPRG-3 card | Wrong LVC cutoff if not programmed | Program before any powered ESC test |
-| GPIO35 unusable for external ADC | T-Beam has a 10 kΩ + 10 kΩ internal divider permanently soldered to GPIO35 — clamps and drains any external signal | Battery ADC uses GPIO15 with external divider instead |
-| GPIO32/33 shared by ESC outputs and LoRa DIO1/DIO2 | Potential conflict if LoRa library uses DIO1/2 interrupt path | Not an issue: LoRa library uses only DIO0 (GPIO26) for polling; DIO1/2 unused |
-| LoRa TX blocks main loop ~450 ms | GPS UART might lose chars; control loop pauses during TX | GPS FIFO buffers adequately; acceptable for Phase 3. Switch to async TX before Phase 6 |
+| GPIO23 partagée entre le RST du LoRa et la voie RC CH6 | CH6 et le reset matériel du LoRa ne peuvent pas être actifs ensemble | Résolu : le driver LoRa n'utilise pas le RST (passe -1) — le SX1276 démarre bien sans |
+| Le GPS a besoin de la batterie LiPo pour démarrer à chaud | Sans batterie, démarrage à froid à chaque mise sous tension (environ 2 min pour avoir la position en extérieur) | Installer la LiPo avant les essais |
+| Le nombre de cellules des ESC se règle avec la carte EPRG-3 | Mauvaise coupure basse tension si non programmé | Programmer avant tout essai d'ESC sous tension |
+| GPIO35 inutilisable pour un ADC externe | La T-Beam a un pont interne 10 kΩ + 10 kΩ soudé sur GPIO35 — il écrase et vide tout signal externe | L'ADC batterie utilise GPIO36 avec un pont externe |
+| Lecture batterie fausse en 11 dB | La broche lisait 733 à 785 mV au lieu de 0,65 V et dérivait d'une session à l'autre | Corrigé (octobre–novembre 2026) : ADC en 2,5 dB + calibration au banc, voir *Lecture de la tension batterie* |
+| GPIO32/33 partagées entre les sorties ESC et DIO1/DIO2 du LoRa | Conflit possible si la bibliothèque LoRa utilise les interruptions DIO1/2 | Pas de problème : la bibliothèque LoRa n'utilise que DIO0 (GPIO26) ; DIO1/2 inutilisées |
+| L'émission LoRa bloque la boucle environ 450 ms | Le GPS pourrait perdre des caractères ; la boucle de contrôle s'arrête pendant l'émission | Le tampon du GPS suffit ; acceptable pour la phase 3. Passer à une émission non bloquante avant la phase 6 |
 
 ---
 
-## Repository Layout
+## Organisation du dépôt
 
 ```
-Post-Claude/
-├── CLAUDE.md                  — full project reference, architecture decisions, progress log
-├── README.md                  — this file
+PER_MEA_LYINCROYAP/
+├── README.md                  — ce fichier
+├── AI_CONTEXT.md              — référence technique détaillée (matériel, historique des bugs)
 ├── main/
-│   ├── main.ino               — entry point
+│   ├── main.ino               — point d'entrée
 │   └── src/
-│       ├── app/               — DroneApp orchestrator
-│       ├── comm/              — LoRaComm protocol layer
-│       ├── config/            — BoardConfig.h, Calibration.h (pin assignments, µs ranges)
+│       ├── app/               — chef d'orchestre DroneApp
+│       ├── comm/              — couche protocole LoRaComm
+│       ├── config/            — BoardConfig.h, Calibration.h (brochage, plages en µs)
 │       ├── control/           — ModeManager, ManualController
-│       ├── core/              — Types.h (enums and structs shared across layers)
+│       ├── core/              — Types.h (énumérations et structures communes)
 │       ├── drivers/           — AxpPower, RcReceiver, McpwmActuators, GpsUart, LoRaRadio, BatteryAdc
 │       └── navigation/        — Navigator, MissionPlan, MissionManager
 ├── transceiver/
-│   └── transceiver.ino        — ground station sketch (second T-Beam, USB ↔ LoRa bridge)
+│   └── transceiver.ino        — programme de la station sol (seconde T-Beam, pont USB ↔ LoRa)
 └── test/
     ├── CMakeLists.txt
-    ├── stubs/Arduino.h        — minimal stub for host compilation
-    └── test_runner.cpp        — 106 test cases
+    ├── stubs/Arduino.h        — simulation minimale d'Arduino pour compiler sur PC
+    └── test_runner.cpp        — 106 tests
 ```
